@@ -34,7 +34,7 @@ npm run dev
 Opening the app with nothing after `#` shows a facilitator screen. On it you
 choose:
 
-- the version: C (default), B or A;
+- the version: A, B or C (C is the default);
 - how many accounts are saved on the device;
 - whether "Show unread counts for other accounts" is on (default off).
 

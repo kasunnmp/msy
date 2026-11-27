@@ -22,3 +22,10 @@ describe('version picker', () => {
     expect(onStart).toHaveBeenCalledWith('#b-1-account-unread');
   });
 });
+
+it('lists versions alphabetically, with C preselected', () => {
+  render(<VersionPicker onStart={() => {}} />);
+  const radios = screen.getAllByRole('radio', { name: /^Version/ });
+  expect(radios.map((r) => r.closest('label')!.querySelector('.version-card__name')!.firstChild!.textContent)).toEqual(['Version A', 'Version B', 'Version C']);
+  expect(screen.getByRole('radio', { name: /Version C/ })).toBeChecked();
+});

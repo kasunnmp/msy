@@ -18,17 +18,16 @@ export interface TestVersion {
 const POWER_TASK = 'Power → person → passkey (2 clicks)';
 const V1_TASKS = [POWER_TASK, 'Lock screen: person → passkey (1 click)'];
 
-/** Versions available for user testing. Add new versions here. */
+/** Versions available for user testing, in alphabetical order. Add new versions here. */
 export const versions: TestVersion[] = [
   {
-    id: 'c',
-    name: 'Version C',
-    summary:
-      'Account switcher at the left end of the Status Bar. The Power screen shows only its three actions; the lock screen shows only the locked person and “Switch accounts”.',
-    tasks: ['Current person → person → passkey (2 clicks)', 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
-    statusBarAccountSwitcher: 'D',
-    lockScreenOtherAccounts: 'switch-button',
-    sessionScreenAccounts: 'none',
+    id: 'a',
+    name: 'Version A',
+    summary: 'Accounts on the Power screen and the lock screen. No Status Bar switcher.',
+    tasks: V1_TASKS,
+    statusBarAccountSwitcher: 'off',
+    lockScreenOtherAccounts: 'row',
+    sessionScreenAccounts: 'row',
   },
   {
     id: 'b',
@@ -41,13 +40,14 @@ export const versions: TestVersion[] = [
     sessionScreenAccounts: 'none',
   },
   {
-    id: 'a',
-    name: 'Version A',
-    summary: 'Accounts on the Power screen and the lock screen. No Status Bar switcher.',
-    tasks: V1_TASKS,
-    statusBarAccountSwitcher: 'off',
-    lockScreenOtherAccounts: 'row',
-    sessionScreenAccounts: 'row',
+    id: 'c',
+    name: 'Version C',
+    summary:
+      'Account switcher at the left end of the Status Bar. The Power screen shows only its three actions; the lock screen shows only the locked person and “Switch accounts”.',
+    tasks: ['Current person → person → passkey (2 clicks)', 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
+    statusBarAccountSwitcher: 'D',
+    lockScreenOtherAccounts: 'switch-button',
+    sessionScreenAccounts: 'none',
   },
 ];
 
