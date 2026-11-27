@@ -22,6 +22,11 @@ spec's original name) and Version A is `"off"`. Only one switcher renders.
 
 Design: Figma "Maisey OS – Core", flow section `4837-5572` (Version A).
 
+## Live
+
+https://msy-green.vercel.app/ (Vercel). Participant links: `#a`, `#b`, `#c`,
+e.g. https://msy-green.vercel.app/#c-4-accounts
+
 ## Run
 
 ```bash
