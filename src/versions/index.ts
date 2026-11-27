@@ -33,11 +33,12 @@ export const versions: TestVersion[] = [
   {
     id: 'b',
     name: 'Version B',
-    summary: 'Account menu at the right end of the Status Bar, plus Version 1.',
-    tasks: ['Avatar → person → passkey (2 clicks)', ...V1_TASKS],
+    summary:
+      'Account menu at the right end of the Status Bar. The Power screen shows only its three actions; the lock screen shows only the locked person and “Switch accounts”.',
+    tasks: ['Avatar → person → passkey (2 clicks)', 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
     statusBarAccountSwitcher: 'B',
-    lockScreenOtherAccounts: 'row',
-    sessionScreenAccounts: 'row',
+    lockScreenOtherAccounts: 'switch-button',
+    sessionScreenAccounts: 'none',
   },
   {
     id: 'v1',

@@ -8,6 +8,7 @@ Three entry points share one switching core:
 | **Version 1** (always on) | Session action screen: Power → person → passkey | 2 clicks + passkey |
 | | Lock screen: person → passkey | 1 click + passkey |
 | **Version B** | Account menu, right end of the Status Bar: avatar → person → passkey | 2 clicks + passkey |
+| | Power screen: the three actions only; lock screen: locked person and "Switch accounts" (as D) | |
 | **Version D** | Account switcher, left end of the Status Bar: current person → person → passkey | 2 clicks + passkey |
 | | Power screen: the three actions only (no "SWITCH TO" row or Add account) | |
 | | Lock screen: only the locked person and "Switch accounts" (no "SOMEONE ELSE?" row) → account grid | |
@@ -100,16 +101,16 @@ until (1) is connected.
 
 ### Decisions to confirm with design
 
-- **Version D Power screen:** per review, D's session action screen shows
+- **Versions B and D Power screen:** per review, the session action screen shows
   only Lock screen, All accounts and Log out. Switching in D goes through the
-  Status Bar switcher. Set per version with
+  Status Bar switcher (B and D alike). Set per version with
   `sessionScreenAccounts: "row" | "none"`.
-- **Version D lock screen:** per review, D's lock screen shows only the
+- **Versions B and D lock screen:** per review, the lock screen shows only the
   clock, the locked person and a "Switch accounts" button (the original
   design's tertiary button, 104 px from the bottom). The button opens the
   account grid, and "Back" returns here. Set per version with
-  `lockScreenOtherAccounts: "row" | "switch-button"`. B and Version 1 keep
-  the "SOMEONE ELSE?" row.
+  `lockScreenOtherAccounts: "row" | "switch-button"`. "Version 1 only" keeps
+  the "SOMEONE ELSE?" row and the Power screen row.
 - **Lock screen with many accounts:** "SOMEONE ELSE?" shows the first 3
   other accounts in added order, mirroring the 4-tile limit on the session
   screen. With more accounts, an "All accounts" tertiary button appears next
