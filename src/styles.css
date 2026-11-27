@@ -1199,12 +1199,15 @@ button.account-tile:hover {
 
 .version-picker {
   overflow-y: auto;
+  display: flex;
+  padding: 16px;
 }
 
 .version-picker__panel {
   position: relative;
   width: min(560px, calc(100% - 32px));
-  margin: clamp(24px, 8vh, 96px) auto;
+  /* Centred both ways; auto margins keep it scrollable on short screens. */
+  margin: auto;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -1947,7 +1950,7 @@ button.account-tile:hover {
 
 /* Version picker: minimal layout */
 .version-picker__panel {
-  width: min(420px, calc(100% - 32px));
+  width: min(420px, 100%);
   gap: 20px;
   padding: 28px;
 }
