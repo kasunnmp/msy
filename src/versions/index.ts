@@ -9,7 +9,7 @@ export interface TestVersion {
   summary: string;
   /** What the participant should be able to do, shown to the facilitator. */
   tasks: string[];
-  /** The statusBarAccountSwitcher setting. Version 1 is always on. */
+  /** The statusBarAccountSwitcher setting ("D" is Version C's switcher). */
   statusBarAccountSwitcher: StatusBarAccountSwitcher;
   lockScreenOtherAccounts: DeviceSettings['lockScreenOtherAccounts'];
   sessionScreenAccounts: DeviceSettings['sessionScreenAccounts'];
@@ -21,8 +21,8 @@ const V1_TASKS = [POWER_TASK, 'Lock screen: person → passkey (1 click)'];
 /** Versions available for user testing. Add new versions here. */
 export const versions: TestVersion[] = [
   {
-    id: 'd',
-    name: 'Version D',
+    id: 'c',
+    name: 'Version C',
     summary:
       'Account switcher at the left end of the Status Bar. The Power screen shows only its three actions; the lock screen shows only the locked person and “Switch accounts”.',
     tasks: ['Current person → person → passkey (2 clicks)', 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
@@ -41,8 +41,8 @@ export const versions: TestVersion[] = [
     sessionScreenAccounts: 'none',
   },
   {
-    id: 'v1',
-    name: 'Version 1 only',
+    id: 'a',
+    name: 'Version A',
     summary: 'Accounts on the Power screen and the lock screen. No Status Bar switcher.',
     tasks: V1_TASKS,
     statusBarAccountSwitcher: 'off',
@@ -51,8 +51,8 @@ export const versions: TestVersion[] = [
   },
 ];
 
-/** statusBarAccountSwitcher defaults to "D". */
-export const DEFAULT_VERSION_ID = 'd';
+/** Version C (statusBarAccountSwitcher "D") is the default. */
+export const DEFAULT_VERSION_ID = 'c';
 
 export const findVersion = (id: string) => versions.find((v) => v.id === id);
 

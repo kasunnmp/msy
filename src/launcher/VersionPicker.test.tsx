@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { VersionPicker } from './VersionPicker';
 
 describe('version picker', () => {
-  it('defaults to Version D and starts it', async () => {
+  it('defaults to Version C and starts it', async () => {
     const onStart = vi.fn();
     render(<VersionPicker onStart={onStart} />);
-    expect(screen.getByRole('radio', { name: /Version D/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Version C/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Show unread counts for other accounts' })).not.toBeChecked();
-    await userEvent.click(screen.getByRole('button', { name: 'Start Version D' }));
-    expect(onStart).toHaveBeenCalledWith('#d');
+    await userEvent.click(screen.getByRole('button', { name: 'Start Version C' }));
+    expect(onStart).toHaveBeenCalledWith('#c');
   });
 
   it('includes version and device setup in the link', async () => {

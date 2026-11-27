@@ -4,7 +4,7 @@ import { findVersion, renderVersion } from '.';
 
 const start = (id: string) => render(<>{renderVersion(findVersion(id)!, { versionId: id, accounts: 4, showUnreadCounts: false })}</>);
 
-describe.each(['b', 'd'])('version %s as configured', (id) => {
+describe.each(['b', 'c'])('version %s as configured', (id) => {
   it('Power screen shows only the three actions', async () => {
     start(id);
     await userEvent.click(screen.getByRole('button', { name: 'Power' }));
@@ -21,8 +21,8 @@ describe.each(['b', 'd'])('version %s as configured', (id) => {
   });
 });
 
-it('Version 1 only keeps both account rows', async () => {
-  start('v1');
+it('Version A keeps both account rows', async () => {
+  start('a');
   await userEvent.click(screen.getByRole('button', { name: 'Power' }));
   expect(screen.getByRole('list', { name: /switch to/i })).toBeInTheDocument();
 });

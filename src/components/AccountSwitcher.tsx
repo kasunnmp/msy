@@ -36,7 +36,7 @@ export const AccountAvatarTrigger = forwardRef<HTMLButtonElement, TriggerProps>(
   );
 });
 
-/** Version D: the current person (avatar, first name, chevron), left end of the Status Bar. */
+/** Version C (switcher "D"): the current person (avatar, first name, chevron), left end of the Status Bar. */
 export const AccountNameTrigger = forwardRef<HTMLButtonElement, TriggerProps>(function AccountNameTrigger({ account, open, onClick }, ref) {
   return (
     <button

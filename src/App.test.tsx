@@ -59,7 +59,7 @@ const trigger = () => screen.getByRole('button', { name: /^Account: .*\. Switch 
 
 /* ------------------------------------------------------------------ */
 
-describe('Version 1: session action screen', () => {
+describe('Version A: session action screen', () => {
   it('reaches another saved account with exactly 2 clicks plus a passkey', async () => {
     const { user, os } = renderOS({ switcher: 'off' });
     const c = clickCounter(user);
@@ -140,7 +140,7 @@ describe('Version 1: session action screen', () => {
   });
 });
 
-describe('Version 1: lock screen', () => {
+describe('Version A: lock screen', () => {
   it('reaches another saved account with exactly 1 click plus a passkey', async () => {
     const { user, os } = renderOS();
     await act(() => os.lockScreen());
@@ -223,7 +223,7 @@ describe('statusBarAccountSwitcher', () => {
   });
 });
 
-describe.each(['B', 'D'] as const)('Version %s', (variant) => {
+describe.each(['B', 'D'] as const)('Status Bar switcher %s (Version B / Version C)', (variant) => {
   it('reaches another account with exactly 2 clicks plus a passkey', async () => {
     const { user, os } = renderOS({ switcher: variant });
     const c = clickCounter(user);
@@ -372,7 +372,7 @@ describe('unread counts for other accounts', () => {
   });
 });
 
-describe('Version D lock screen: "Switch accounts" button only', () => {
+describe('Version C lock screen: "Switch accounts" button only', () => {
   it('shows the locked person and Switch accounts, without the SOMEONE ELSE? row', async () => {
     const { os } = renderOS({ lockScreen: 'switch-button' });
     await act(() => os.lockScreen());
@@ -394,7 +394,7 @@ describe('Version D lock screen: "Switch accounts" button only', () => {
     expect(screen.getByRole('button', { name: 'Switch accounts' })).toHaveFocus();
   });
 
-  it('"Manage accounts" from D, then back, lands on the single-person lock screen', async () => {
+  it('"Manage accounts" from C, then back, lands on the single-person lock screen', async () => {
     const { user } = renderOS({ lockScreen: 'switch-button', switcher: 'D' });
     await user.click(trigger());
     await user.click(screen.getByRole('menuitem', { name: 'Manage accounts on this device' }));
@@ -419,7 +419,7 @@ describe('Version D lock screen: "Switch accounts" button only', () => {
   });
 });
 
-describe('Version D Power screen: the three actions only', () => {
+describe('Version C Power screen: the three actions only', () => {
   it('shows Lock screen, All accounts and Log out, and no accounts', async () => {
     const { user } = renderOS({ sessionScreen: 'none' });
     await user.click(screen.getByRole('button', { name: 'Power' }));

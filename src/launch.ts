@@ -3,11 +3,12 @@
  * participant a link that opens straight into one version.
  *
  * Hash form (works on hosted previews, which drop query strings):
- *   #d                  Version D, default number of accounts
+ *   #c                  Version C, default number of accounts
  *   #b-4-accounts       Version B, 4 saved accounts
- *   #v1-1-account       Version 1 only, single-account device
- *   #d-unread           ...with "Show unread counts for other accounts" on
- * Query form (local dev): ?version=d&accounts=4&unread=1
+ *   #a-1-account        Version A, single-account device
+ *   #c-unread           ...with "Show unread counts for other accounts" on
+ * Query form (local dev): ?version=c&accounts=4&unread=1
+ * Earlier ids still work: v1 → a, d → c.
  * No version in the URL opens the version picker.
  */
 export interface LaunchConfig {
@@ -20,9 +21,13 @@ export const ACCOUNT_OPTIONS = [10, 4, 1] as const;
 export const DEFAULT_ACCOUNTS = 10;
 
 const LEGACY_HASHES: Record<string, LaunchConfig> = {
-  '#single-account': { versionId: 'v1', accounts: 1, showUnreadCounts: false },
-  '#four-accounts': { versionId: 'v1', accounts: 4, showUnreadCounts: false },
+  '#single-account': { versionId: 'a', accounts: 1, showUnreadCounts: false },
+  '#four-accounts': { versionId: 'a', accounts: 4, showUnreadCounts: false },
 };
+
+/** Versions were renamed: Version 1 → A, Version D → C. */
+const RENAMED_IDS: Record<string, string> = { v1: 'a', d: 'c' };
+const currentId = (id: string) => RENAMED_IDS[id] ?? id;
 
 function clampAccounts(n: number): number {
   return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), DEFAULT_ACCOUNTS) : DEFAULT_ACCOUNTS;
@@ -31,12 +36,12 @@ function clampAccounts(n: number): number {
 export function parseLaunch(hash: string, search: string): LaunchConfig | null {
   if (LEGACY_HASHES[hash]) return LEGACY_HASHES[hash];
   const m = /^#([a-z]\w*?)(?:-(\d+)-accounts?)?(-unread)?$/.exec(hash);
-  if (m) return { versionId: m[1], accounts: clampAccounts(m[2] ? Number(m[2]) : DEFAULT_ACCOUNTS), showUnreadCounts: !!m[3] };
+  if (m) return { versionId: currentId(m[1]), accounts: clampAccounts(m[2] ? Number(m[2]) : DEFAULT_ACCOUNTS), showUnreadCounts: !!m[3] };
   const params = new URLSearchParams(search);
   const version = params.get('version');
   if (version) {
     return {
-      versionId: version,
+      versionId: currentId(version),
       accounts: clampAccounts(Number(params.get('accounts') ?? DEFAULT_ACCOUNTS)),
       showUnreadCounts: params.get('unread') === '1',
     };

@@ -1,22 +1,26 @@
 # Maisey OS: faster account switching
 
 A prototype of quick switching between accounts saved on the same device.
-Three entry points share one switching core:
+Three versions for user testing share one switching core:
 
-| | Entry point | Target |
+| Version | Where you switch | Target |
 | --- | --- | --- |
-| **Version 1** (always on) | Session action screen: Power → person → passkey | 2 clicks + passkey |
-| | Lock screen: person → passkey | 1 click + passkey |
+| **Version A** | Power screen: Power → person → passkey | 2 clicks + passkey |
+| | Lock screen: "SOMEONE ELSE?" row → person → passkey | 1 click + passkey |
 | **Version B** | Account menu, right end of the Status Bar: avatar → person → passkey | 2 clicks + passkey |
-| | Power screen: the three actions only; lock screen: locked person and "Switch accounts" (as D) | |
-| **Version D** | Account switcher, left end of the Status Bar: current person → person → passkey | 2 clicks + passkey |
-| | Power screen: the three actions only (no "SWITCH TO" row or Add account) | |
-| | Lock screen: only the locked person and "Switch accounts" (no "SOMEONE ELSE?" row) → account grid | |
+| | Lock screen: "Switch accounts" → person → passkey | 2 clicks + passkey |
+| **Version C** | Account switcher, left end of the Status Bar: current person → person → passkey | 2 clicks + passkey |
+| | Lock screen: "Switch accounts" → person → passkey | 2 clicks + passkey |
 
-B and D are alternatives, selected by the device setting
-`statusBarAccountSwitcher = "B" | "D" | "off"` (default `"D"`). Only one renders.
+In B and C the Power screen shows only its three actions (Lock screen, All
+accounts, Log out), and the lock screen shows only the locked person and
+"Switch accounts".
 
-Design: Figma "Maisey OS – Core", flow section `4837-5572` (Version 1).
+In code, B and C are the device setting
+`statusBarAccountSwitcher = "B" | "D" | "off"`. Version C is `"D"` (the
+spec's original name) and Version A is `"off"`. Only one switcher renders.
+
+Design: Figma "Maisey OS – Core", flow section `4837-5572` (Version A).
 
 ## Run
 
@@ -30,7 +34,7 @@ npm run dev
 Opening the app with nothing after `#` shows a facilitator screen. On it you
 choose:
 
-- the version: D (default), B, or Version 1 only;
+- the version: C (default), B or A;
 - how many accounts are saved on the device;
 - whether "Show unread counts for other accounts" is on (default off).
 
@@ -39,12 +43,15 @@ that opens straight into it.
 
 | Link ending | Opens |
 | --- | --- |
-| `#d` | Version D (+ Version 1), 10 accounts |
-| `#b` | Version B (+ Version 1), 10 accounts |
-| `#v1` | Version 1 only |
-| `#d-4-accounts` | …with 4 accounts |
+| `#c` | Version C, 10 accounts |
+| `#b` | Version B, 10 accounts |
+| `#a` | Version A, 10 accounts |
+| `#c-4-accounts` | …with 4 accounts |
 | `#b-1-account` | …on a single-account device |
-| `#d-unread` | …with unread counts for other accounts on |
+| `#c-unread` | …with unread counts for other accounts on |
+
+Links from before the rename still work: `#v1…` opens Version A and `#d…`
+opens Version C.
 
 To add a version, add an entry to `versions` in `src/versions/index.ts`.
 
@@ -52,7 +59,7 @@ Useful URL parameters (local dev):
 
 | Parameter | Effect |
 | --- | --- |
-| `?version=d&accounts=4&unread=1` | Same as `#d-4-accounts-unread` |
+| `?version=c&accounts=4&unread=1` | Same as `#c-4-accounts-unread` |
 | `?passkey=webauthn` | Use the real platform prompt instead of the simulated one (needs an auth server, see below) |
 
 ```bash
@@ -68,7 +75,7 @@ npm run build     # typecheck + production build
 | Passkey prompt: WebAuthn provider + simulated provider, one-time sign-in proofs | `src/os/passkey.ts` |
 | Locked sessions, encrypted with AES-GCM | `src/os/vault.ts` |
 | Account tile (Login), large and small size; signed-in dot, unread badge | `src/components/AccountTile.tsx` |
-| Versions B and D: triggers, account menu / dropdown | `src/components/AccountSwitcher.tsx` |
+| Versions B and C: triggers, account menu / dropdown | `src/components/AccountSwitcher.tsx` |
 | Status Bar surfaces (one open at a time), Quick Settings | `src/components/StatusBar.tsx`, `Popover.tsx`, `StatusPanels.tsx` |
 | Accessible names | `src/os/labels.ts` |
 | Session action screen | `src/screens/SessionScreen.tsx` |
@@ -105,15 +112,15 @@ until (1) is connected.
   screen opens over the live desktop: the same wallpaper, with the Fog
   blurring the windows, Status Bar and Dock. The original Figma frame showed
   only the base wallpaper. The Fog and actions fade in.
-- **Versions B and D Power screen:** per review, the session action screen shows
-  only Lock screen, All accounts and Log out. Switching in D goes through the
-  Status Bar switcher (B and D alike). Set per version with
+- **Versions B and C Power screen:** per review, the session action screen shows
+  only Lock screen, All accounts and Log out. Switching in B and C goes through the
+  Status Bar switcher. Set per version with
   `sessionScreenAccounts: "row" | "none"`.
-- **Versions B and D lock screen:** per review, the lock screen shows only the
+- **Versions B and C lock screen:** per review, the lock screen shows only the
   clock, the locked person and a "Switch accounts" button (the original
   design's tertiary button, 104 px from the bottom). The button opens the
   account grid, and "Back" returns here. Set per version with
-  `lockScreenOtherAccounts: "row" | "switch-button"`. "Version 1 only" keeps
+  `lockScreenOtherAccounts: "row" | "switch-button"`. Version A keeps
   the "SOMEONE ELSE?" row and the Power screen row.
 - **Lock screen with many accounts:** "SOMEONE ELSE?" shows the first 3
   other accounts in added order, mirroring the 4-tile limit on the session
@@ -125,15 +132,15 @@ until (1) is connected.
   screen.
 - **Passkey failed:** the focused avatar shakes and becomes a button to try
   again. The Login back-arrow button returns to where the switch started.
-- **Cancel from B or D:** the menu reopens with focus on the row that was
+- **Cancel from B or C:** the menu reopens with focus on the row that was
   used ("return to where the switch started, unchanged").
 - **Menu row highlight:** "primary" is taken as base/foreground `#202020`
   with white text. No primary colour token came through from Figma.
 - **"Signed in":** the green dot appears on every account list (tiles, rows).
-  The "Signed in" text appears only in the B and D rows, which have a text
+  The "Signed in" text appears only in the B and C rows, which have a text
   line for it. Tiles keep their organisation line as in Figma.
 - **Unread counts:** a red badge on the avatar (tiles) or at the row end
-  (B/D), only for other accounts and only when the setting is on. The setting
+  (B/C), only for other accounts and only when the setting is on. The setting
   is in the version picker and in Quick Settings.
 - **"Manage accounts on this device":** opens the Login grid in the same way
   as "All accounts", so it locks the current session first. Removing accounts
