@@ -1369,3 +1369,12 @@ button.account-tile:hover {
 [tabindex='-1']:focus-visible {
   box-shadow: none;
 }
+
+.version-picker__hash {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.06);
+  font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--alpha-black-10);
+  white-space: nowrap;
+}

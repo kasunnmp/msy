@@ -93,7 +93,8 @@ export function VersionPicker({ onStart }: { onStart: (hash: string) => void }) 
           </button>
         </div>
         <p className="version-picker__note">
-          The link opens straight into this setup. To come back here, open the link without anything after “#”.
+          The link opens straight into this setup. It ends in <code className="version-picker__hash">{hash}</code>: add
+          that to the end of any link to this page. To come back here, open the link without anything after “#”.
         </p>
         <p className="visually-hidden" aria-live="polite">
           {copied ? 'Participant link copied.' : ''}
