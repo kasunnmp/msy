@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { AccountTile } from '../components/AccountTile';
-import { Wallpaper } from '../components/Backdrop';
+import { Fog } from '../components/Backdrop';
+import { Desktop } from './Desktop';
 import { AddAccountButton } from '../components/Buttons';
 import { switchRowAccounts } from '../os/accounts';
 import { assets } from '../os/assets';
@@ -45,11 +46,9 @@ export function SessionScreen() {
         }
       }}
     >
-      <Wallpaper variant="base" account={os.account(state.activeId)} />
-      <div className="session-screen__blur" aria-hidden="true">
-        <div className="fog__dodge" />
-        <div className="fog__blur" />
-      </div>
+      {/* The desktop stays underneath, same wallpaper, blurred by the Fog. */}
+      <Desktop background />
+      <Fog className="session-screen__fog" />
 
       <div className="session-screen__content">
         <div className="session-actions" role="group" aria-label="Session actions">

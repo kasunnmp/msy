@@ -424,6 +424,9 @@ describe('Version D Power screen: the three actions only', () => {
     const dialog = screen.getByRole('dialog', { name: 'Session' });
     expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Lock screen', 'All accounts', 'Log out']);
     expect(within(dialog).queryByText(/switch to/i)).toBeNull();
-    expect(within(dialog).queryByText(/Daniel|Hayden/)).toBeNull();
+    // Only the blurred, inert desktop underneath may contain names.
+    const content = dialog.querySelector<HTMLElement>('.session-screen__content')!;
+    expect(within(content).queryByText(/Daniel|Hayden/)).toBeNull();
+    expect(dialog.querySelector('[inert] .status-bar')).not.toBeNull();
   });
 });

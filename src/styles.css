@@ -1458,7 +1458,8 @@ button.account-tile:hover {
   animation: fade-in 600ms ease both;
 }
 
-.fog--leaving {
+.fog--leaving > * {
+  /* Layers, not the container: keeps the blend and blur on the desktop. */
   animation: fade-out 600ms ease both;
 }
 
@@ -1476,7 +1477,7 @@ button.account-tile:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .desktop__layer--enter,
-  .fog--leaving {
+  .fog--leaving > * {
     animation-duration: 1ms;
   }
 }
@@ -1853,4 +1854,19 @@ button.account-tile:hover {
   left: 50%;
   bottom: 104px;
   transform: translateX(-50%);
+}
+
+/* Power screen: fades in over the desktop. The Fog's layers are animated,
+   not the Fog itself: opacity on the container would isolate the blend and
+   the backdrop blur from the desktop behind it. */
+.session-screen__fog > *,
+.session-screen__content {
+  animation: fade-in var(--qs-duration) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-screen__fog > *,
+  .session-screen__content {
+    animation: none;
+  }
 }

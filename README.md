@@ -101,6 +101,10 @@ until (1) is connected.
 
 ### Decisions to confirm with design
 
+- **Power screen background (all versions):** per review, the session action
+  screen opens over the live desktop: the same wallpaper, with the Fog
+  blurring the windows, Status Bar and Dock. The original Figma frame showed
+  only the base wallpaper. The Fog and actions fade in.
 - **Versions B and D Power screen:** per review, the session action screen shows
   only Lock screen, All accounts and Log out. Switching in D goes through the
   Status Bar switcher (B and D alike). Set per version with
