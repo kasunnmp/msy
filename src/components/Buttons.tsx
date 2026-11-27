@@ -2,9 +2,12 @@ import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import { assets } from '../os/assets';
 
 /** "Overide-button" / Button Tertiary from Maisey OS (e.g. "Add account"). */
-export function TertiaryButton({ icon, children, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string }) {
+export const TertiaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string }>(function TertiaryButton(
+  { icon, children, className = '', ...rest },
+  ref,
+) {
   return (
-    <button type="button" className={`btn-tertiary ${className}`} {...rest}>
+    <button ref={ref} type="button" className={`btn-tertiary ${className}`} {...rest}>
       {icon && (
         <span className="btn-tertiary__icon" aria-hidden="true">
           <img src={icon} alt="" width={24} height={24} />
@@ -13,7 +16,7 @@ export function TertiaryButton({ icon, children, className = '', ...rest }: Butt
       <span>{children}</span>
     </button>
   );
-}
+});
 
 export function AddAccountButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (

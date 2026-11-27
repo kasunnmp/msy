@@ -66,11 +66,17 @@ export interface DeviceSettings {
   statusBarAccountSwitcher: StatusBarAccountSwitcher;
   /** "Show unread counts for other accounts". Default off. */
   showUnreadCounts: boolean;
+  /**
+   * Other accounts on the default lock screen: the "SOMEONE ELSE?" row, or
+   * only a "Switch accounts" button that opens the account grid.
+   */
+  lockScreenOtherAccounts: 'row' | 'switch-button';
 }
 
 export const DEFAULT_SETTINGS: DeviceSettings = {
   statusBarAccountSwitcher: 'D',
   showUnreadCounts: false,
+  lockScreenOtherAccounts: 'row',
 };
 
 /** Status Bar surfaces. Only one is open at a time. */

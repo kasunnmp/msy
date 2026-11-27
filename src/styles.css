@@ -1846,3 +1846,11 @@ button.account-tile:hover {
   height: 18px;
   accent-color: var(--base-foreground);
 }
+
+/* Lock screen with only "Switch accounts" (Version D): the original button position. */
+.lock-switch {
+  position: absolute;
+  left: 50%;
+  bottom: 104px;
+  transform: translateX(-50%);
+}

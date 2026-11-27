@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { LaunchConfig } from '../launch';
-import type { StatusBarAccountSwitcher } from '../os/types';
+import type { DeviceSettings, StatusBarAccountSwitcher } from '../os/types';
 import { renderOS } from './render';
 
 export interface TestVersion {
@@ -11,18 +11,21 @@ export interface TestVersion {
   tasks: string[];
   /** The statusBarAccountSwitcher setting. Version 1 is always on. */
   statusBarAccountSwitcher: StatusBarAccountSwitcher;
+  lockScreenOtherAccounts: DeviceSettings['lockScreenOtherAccounts'];
 }
 
-const V1_TASKS = ['Power → person → passkey (2 clicks)', 'Lock screen: person → passkey (1 click)'];
+const POWER_TASK = 'Power → person → passkey (2 clicks)';
+const V1_TASKS = [POWER_TASK, 'Lock screen: person → passkey (1 click)'];
 
 /** Versions available for user testing. Add new versions here. */
 export const versions: TestVersion[] = [
   {
     id: 'd',
     name: 'Version D',
-    summary: 'Account switcher at the left end of the Status Bar, plus Version 1.',
-    tasks: ['Current person → person → passkey (2 clicks)', ...V1_TASKS],
+    summary: 'Account switcher at the left end of the Status Bar, plus the Power screen. The lock screen shows only the locked person and “Switch accounts”.',
+    tasks: ['Current person → person → passkey (2 clicks)', POWER_TASK, 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
     statusBarAccountSwitcher: 'D',
+    lockScreenOtherAccounts: 'switch-button',
   },
   {
     id: 'b',
@@ -30,6 +33,7 @@ export const versions: TestVersion[] = [
     summary: 'Account menu at the right end of the Status Bar, plus Version 1.',
     tasks: ['Avatar → person → passkey (2 clicks)', ...V1_TASKS],
     statusBarAccountSwitcher: 'B',
+    lockScreenOtherAccounts: 'row',
   },
   {
     id: 'v1',
@@ -37,6 +41,7 @@ export const versions: TestVersion[] = [
     summary: 'Accounts on the Power screen and the lock screen. No Status Bar switcher.',
     tasks: V1_TASKS,
     statusBarAccountSwitcher: 'off',
+    lockScreenOtherAccounts: 'row',
   },
 ];
 
@@ -46,4 +51,4 @@ export const DEFAULT_VERSION_ID = 'd';
 export const findVersion = (id: string) => versions.find((v) => v.id === id);
 
 export const renderVersion = (version: TestVersion, config: LaunchConfig): ReactNode =>
-  renderOS(config, version.statusBarAccountSwitcher);
+  renderOS(config, { statusBarAccountSwitcher: version.statusBarAccountSwitcher, lockScreenOtherAccounts: version.lockScreenOtherAccounts });

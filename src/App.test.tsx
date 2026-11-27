@@ -7,7 +7,12 @@ import { OSController } from './os/controller';
 import { SimulatedPasskeyProvider } from './os/passkey';
 import type { StatusBarAccountSwitcher } from './os/types';
 
-function renderOS({ count = 4, switcher = 'D' as StatusBarAccountSwitcher, unread = false } = {}) {
+function renderOS({
+  count = 4,
+  switcher = 'D' as StatusBarAccountSwitcher,
+  unread = false,
+  lockScreen = 'row' as 'row' | 'switch-button',
+} = {}) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
   const os = new OSController({
@@ -15,7 +20,7 @@ function renderOS({ count = 4, switcher = 'D' as StatusBarAccountSwitcher, unrea
     activeId: 'daniel',
     passkey,
     loadingMs: 0,
-    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread },
+    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread, lockScreenOtherAccounts: lockScreen },
   });
   const user = userEvent.setup();
   render(
@@ -361,5 +366,52 @@ describe('unread counts for other accounts', () => {
     await user.click(screen.getByRole('button', { name: 'Quick Settings' }));
     await user.click(screen.getByRole('switch', { name: 'Show unread counts for other accounts' }));
     expect(os.getState().settings.showUnreadCounts).toBe(true);
+  });
+});
+
+describe('Version D lock screen: "Switch accounts" button only', () => {
+  it('shows the locked person and Switch accounts, without the SOMEONE ELSE? row', async () => {
+    const { os } = renderOS({ lockScreen: 'switch-button' });
+    await act(() => os.lockScreen());
+    expect(screen.getByRole('button', { name: 'Sign in as Daniel Ross, Revox' })).toHaveFocus();
+    expect(screen.queryByText(/someone else/i)).toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add account' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Switch accounts' })).toBeInTheDocument();
+  });
+
+  it('Switch accounts opens the grid; back returns to the single-person lock screen', async () => {
+    const { os, user } = renderOS({ lockScreen: 'switch-button', count: 10 });
+    await act(() => os.lockScreen());
+    await user.click(screen.getByRole('button', { name: 'Switch accounts' }));
+    expect(screen.getByRole('list', { name: 'Accounts, page 1 of 2' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to lock screen' }));
+    expect(screen.queryByText(/someone else/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign in as Daniel Ross, Revox' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch accounts' })).toHaveFocus();
+  });
+
+  it('"Manage accounts" from D, then back, lands on the single-person lock screen', async () => {
+    const { user } = renderOS({ lockScreen: 'switch-button', switcher: 'D' });
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Manage accounts on this device' }));
+    await user.click(await screen.findByRole('button', { name: 'Back to lock screen' }));
+    expect(screen.queryByText(/someone else/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Switch accounts' })).toBeInTheDocument();
+  });
+
+  it('switches with Switch accounts → person → passkey', async () => {
+    const { os, user } = renderOS({ lockScreen: 'switch-button' });
+    await act(() => os.lockScreen());
+    await user.click(screen.getByRole('button', { name: 'Switch accounts' }));
+    await user.click(screen.getByRole('button', { name: 'Sign in as Hayden Clarke, Revox' }));
+    await usePasskey(user);
+    expect(os.getState().activeId).toBe('hayden');
+  });
+
+  it('single-account device: no Switch accounts button', async () => {
+    const { os } = renderOS({ lockScreen: 'switch-button', count: 1 });
+    await act(() => os.lockScreen());
+    expect(screen.queryByRole('button', { name: 'Switch accounts' })).toBeNull();
   });
 });

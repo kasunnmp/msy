@@ -9,6 +9,7 @@ Three entry points share one switching core:
 | | Lock screen: person → passkey | 1 click + passkey |
 | **Version B** | Account menu, right end of the Status Bar: avatar → person → passkey | 2 clicks + passkey |
 | **Version D** | Account switcher, left end of the Status Bar: current person → person → passkey | 2 clicks + passkey |
+| | Lock screen: only the locked person and "Switch accounts" (no "SOMEONE ELSE?" row) → account grid | |
 
 B and D are alternatives, selected by the device setting
 `statusBarAccountSwitcher = "B" | "D" | "off"` (default `"D"`). Only one renders.
@@ -98,6 +99,12 @@ until (1) is connected.
 
 ### Decisions to confirm with design
 
+- **Version D lock screen:** per review, D's lock screen shows only the
+  clock, the locked person and a "Switch accounts" button (the original
+  design's tertiary button, 104 px from the bottom). The button opens the
+  account grid, and "Back" returns here. Set per version with
+  `lockScreenOtherAccounts: "row" | "switch-button"`. B and Version 1 keep
+  the "SOMEONE ELSE?" row.
 - **Lock screen with many accounts:** "SOMEONE ELSE?" shows the first 3
   other accounts in added order, mirroring the 4-tile limit on the session
   screen. With more accounts, an "All accounts" tertiary button appears next

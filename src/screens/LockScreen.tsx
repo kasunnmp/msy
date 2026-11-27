@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { AccountTile } from '../components/AccountTile';
 import { Fog, Wallpaper } from '../components/Backdrop';
 import { AddAccountButton, BackIconButton, TertiaryButton } from '../components/Buttons';
@@ -37,23 +37,31 @@ export function LockScreen({ mode, page }: { mode: LockMode; page: number }) {
   const locked = state.accounts.find((a) => a.id === state.lockedId);
   // With nobody locked (e.g. after Log out) the account grid is the only state.
   const effectiveMode: LockMode = locked ? mode : 'all';
+  // Remember the last mode so "back" from the grid can refocus "Switch accounts".
+  const lastMode = useRef(effectiveMode);
+  const fromGrid = lastMode.current === 'all' && effectiveMode === 'default';
+  useEffect(() => {
+    lastMode.current = effectiveMode;
+  });
 
   return (
     <main className="screen lock-screen" aria-label="Lock screen">
       <Wallpaper account={locked} />
       <Fog />
       <Clock />
-      {effectiveMode === 'default' && locked ? <DefaultLock locked={locked} /> : <AccountGrid page={page} lockedId={state.lockedId} />}
+      {effectiveMode === 'default' && locked ? <DefaultLock locked={locked} fromGrid={fromGrid} /> : <AccountGrid page={page} lockedId={state.lockedId} />}
       <LockFooter />
     </main>
   );
 }
 
 /** Default locked state: the locked user, plus "SOMEONE ELSE?" when the device has other accounts. */
-function DefaultLock({ locked }: { locked: Account }) {
+function DefaultLock({ locked, fromGrid }: { locked: Account; fromGrid: boolean }) {
   const [state, os] = useOS();
   const lockedRef = useRef<HTMLDivElement>(null);
-  useInitialFocus(lockedRef);
+  const switchRef = useRef<HTMLButtonElement>(null);
+  useInitialFocus(fromGrid ? switchRef : lockedRef);
+  const switchButtonOnly = state.settings.lockScreenOtherAccounts === 'switch-button';
   const others = byAddedOrder(state.accounts).filter((a) => a.id !== locked.id);
   const shown = others.slice(0, LOCK_ROW_LIMIT);
   const origin = { kind: 'lock', mode: 'default' } as const;
@@ -69,7 +77,15 @@ function DefaultLock({ locked }: { locked: Account }) {
         />
       </div>
 
-      {others.length > 0 && (
+      {switchButtonOnly && others.length > 0 && (
+        <div className="lock-switch">
+          <TertiaryButton ref={switchRef} onClick={() => os.setLockMode('all')}>
+            Switch accounts
+          </TertiaryButton>
+        </div>
+      )}
+
+      {!switchButtonOnly && others.length > 0 && (
         <section className="someone-else" aria-labelledby="someone-else-label">
           <h2 id="someone-else-label" className="section-label">
             Someone else?

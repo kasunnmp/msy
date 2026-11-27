@@ -4,10 +4,10 @@ import { seedAccounts } from '../os/accounts';
 import { OSContext } from '../os/context';
 import { OSController } from '../os/controller';
 import { createWebAuthnProvider, SimulatedPasskeyProvider, type PasskeyProvider } from '../os/passkey';
-import type { StatusBarAccountSwitcher } from '../os/types';
+import type { DeviceSettings } from '../os/types';
 
 /** Every version runs the same OS and switching core; only the setting differs. */
-export function renderOS(config: LaunchConfig, statusBarAccountSwitcher: StatusBarAccountSwitcher) {
+export function renderOS(config: LaunchConfig, versionSettings: Pick<DeviceSettings, 'statusBarAccountSwitcher' | 'lockScreenOtherAccounts'>) {
   const accounts = seedAccounts(config.accounts);
 
   // ?passkey=webauthn uses the real platform prompt. It needs an auth server that
@@ -27,7 +27,7 @@ export function renderOS(config: LaunchConfig, statusBarAccountSwitcher: StatusB
     accounts,
     activeId: accounts[0].id,
     passkey,
-    settings: { statusBarAccountSwitcher, showUnreadCounts: config.showUnreadCounts },
+    settings: { ...versionSettings, showUnreadCounts: config.showUnreadCounts },
   });
 
   return (
