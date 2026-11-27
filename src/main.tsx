@@ -8,7 +8,10 @@ import { createWebAuthnProvider, SimulatedPasskeyProvider, type PasskeyProvider 
 import './styles.css';
 
 const params = new URLSearchParams(location.search);
-const accounts = seedAccounts(Number(params.get('accounts') ?? 10) || 10);
+// Hash shortcuts work where query strings are not passed through (hosted previews).
+const hashCounts: Record<string, number> = { '#single-account': 1, '#four-accounts': 4 };
+const accounts = seedAccounts(hashCounts[location.hash] ?? (Number(params.get('accounts') ?? 10) || 10));
+addEventListener('hashchange', () => location.reload());
 
 // ?passkey=webauthn uses the real platform prompt. It needs an auth server that
 // issues challenges and verifies assertions, and accounts with registered

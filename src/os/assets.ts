@@ -1,4 +1,5 @@
-const a = (name: string) => `/assets/${name}`;
+// Relative, so the build works when served from a sub-path.
+const a = (name: string) => `assets/${name}`;
 
 export const assets = {
   wallpaperBase: a('wallpaper-base.jpg'),

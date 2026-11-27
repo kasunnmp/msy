@@ -19,6 +19,7 @@ Useful URL parameters:
 | --- | --- |
 | `?accounts=1` | Single-account device (no account rows) |
 | `?accounts=4` | Any number of saved accounts, 1–10 (default 10) |
+| `#single-account`, `#four-accounts` | Same as `?accounts=1` / `?accounts=4`, for hosted previews |
 | `?passkey=webauthn` | Use the real platform prompt instead of the simulated one (needs an auth server, see below) |
 
 ```bash
