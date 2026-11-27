@@ -9,6 +9,7 @@ Three entry points share one switching core:
 | | Lock screen: person → passkey | 1 click + passkey |
 | **Version B** | Account menu, right end of the Status Bar: avatar → person → passkey | 2 clicks + passkey |
 | **Version D** | Account switcher, left end of the Status Bar: current person → person → passkey | 2 clicks + passkey |
+| | Power screen: the three actions only (no "SWITCH TO" row or Add account) | |
 | | Lock screen: only the locked person and "Switch accounts" (no "SOMEONE ELSE?" row) → account grid | |
 
 B and D are alternatives, selected by the device setting
@@ -99,6 +100,10 @@ until (1) is connected.
 
 ### Decisions to confirm with design
 
+- **Version D Power screen:** per review, D's session action screen shows
+  only Lock screen, All accounts and Log out. Switching in D goes through the
+  Status Bar switcher. Set per version with
+  `sessionScreenAccounts: "row" | "none"`.
 - **Version D lock screen:** per review, D's lock screen shows only the
   clock, the locked person and a "Switch accounts" button (the original
   design's tertiary button, 104 px from the bottom). The button opens the

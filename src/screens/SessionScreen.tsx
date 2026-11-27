@@ -26,7 +26,8 @@ export function SessionScreen() {
   useInitialFocus(firstAction);
 
   const row = switchRowAccounts(state.accounts, state.activeId);
-  const showRow = state.accounts.length > 1;
+  const showAccounts = state.settings.sessionScreenAccounts === 'row';
+  const showRow = showAccounts && state.accounts.length > 1;
   const unread = (id: string) => (state.settings.showUnreadCounts && id !== state.activeId ? os.account(id)?.unread || undefined : undefined);
 
   return (
@@ -57,33 +58,35 @@ export function SessionScreen() {
           <ActionButton icon={assets.icon.logout} label="Log out" onClick={() => os.logOut()} />
         </div>
 
-        <section className="switch-section" aria-labelledby={showRow ? 'switch-to-label' : undefined} aria-label={showRow ? undefined : 'Accounts'}>
-          {showRow && (
-            <>
-              <h2 id="switch-to-label" className="section-label">
-                Switch to
-              </h2>
-              <ul className="account-row account-row--lg" aria-labelledby="switch-to-label">
-                {row.map((account) => {
-                  const current = account.id === state.activeId;
-                  return (
-                    <li key={account.id}>
-                      <AccountTile
-                        account={account}
-                        current={current}
-                        signedIn={state.keptIds.includes(account.id)}
-                        unread={unread(account.id)}
-                        actionLabel={current ? undefined : switchToLabel(account, { signedIn: state.keptIds.includes(account.id), unread: unread(account.id) })}
-                        onSelect={current ? undefined : () => os.selectAccount(account.id, { kind: 'session' })}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
-          <AddAccountButton onClick={() => os.openAddAccount({ kind: 'session' })} />
-        </section>
+        {showAccounts && (
+          <section className="switch-section" aria-labelledby={showRow ? 'switch-to-label' : undefined} aria-label={showRow ? undefined : 'Accounts'}>
+            {showRow && (
+              <>
+                <h2 id="switch-to-label" className="section-label">
+                  Switch to
+                </h2>
+                <ul className="account-row account-row--lg" aria-labelledby="switch-to-label">
+                  {row.map((account) => {
+                    const current = account.id === state.activeId;
+                    return (
+                      <li key={account.id}>
+                        <AccountTile
+                          account={account}
+                          current={current}
+                          signedIn={state.keptIds.includes(account.id)}
+                          unread={unread(account.id)}
+                          actionLabel={current ? undefined : switchToLabel(account, { signedIn: state.keptIds.includes(account.id), unread: unread(account.id) })}
+                          onSelect={current ? undefined : () => os.selectAccount(account.id, { kind: 'session' })}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+            <AddAccountButton onClick={() => os.openAddAccount({ kind: 'session' })} />
+          </section>
+        )}
       </div>
     </div>
   );

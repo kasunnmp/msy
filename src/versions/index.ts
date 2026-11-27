@@ -12,6 +12,7 @@ export interface TestVersion {
   /** The statusBarAccountSwitcher setting. Version 1 is always on. */
   statusBarAccountSwitcher: StatusBarAccountSwitcher;
   lockScreenOtherAccounts: DeviceSettings['lockScreenOtherAccounts'];
+  sessionScreenAccounts: DeviceSettings['sessionScreenAccounts'];
 }
 
 const POWER_TASK = 'Power → person → passkey (2 clicks)';
@@ -22,10 +23,12 @@ export const versions: TestVersion[] = [
   {
     id: 'd',
     name: 'Version D',
-    summary: 'Account switcher at the left end of the Status Bar, plus the Power screen. The lock screen shows only the locked person and “Switch accounts”.',
-    tasks: ['Current person → person → passkey (2 clicks)', POWER_TASK, 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
+    summary:
+      'Account switcher at the left end of the Status Bar. The Power screen shows only its three actions; the lock screen shows only the locked person and “Switch accounts”.',
+    tasks: ['Current person → person → passkey (2 clicks)', 'Lock screen: Switch accounts → person → passkey (2 clicks)'],
     statusBarAccountSwitcher: 'D',
     lockScreenOtherAccounts: 'switch-button',
+    sessionScreenAccounts: 'none',
   },
   {
     id: 'b',
@@ -34,6 +37,7 @@ export const versions: TestVersion[] = [
     tasks: ['Avatar → person → passkey (2 clicks)', ...V1_TASKS],
     statusBarAccountSwitcher: 'B',
     lockScreenOtherAccounts: 'row',
+    sessionScreenAccounts: 'row',
   },
   {
     id: 'v1',
@@ -42,6 +46,7 @@ export const versions: TestVersion[] = [
     tasks: V1_TASKS,
     statusBarAccountSwitcher: 'off',
     lockScreenOtherAccounts: 'row',
+    sessionScreenAccounts: 'row',
   },
 ];
 
@@ -51,4 +56,8 @@ export const DEFAULT_VERSION_ID = 'd';
 export const findVersion = (id: string) => versions.find((v) => v.id === id);
 
 export const renderVersion = (version: TestVersion, config: LaunchConfig): ReactNode =>
-  renderOS(config, { statusBarAccountSwitcher: version.statusBarAccountSwitcher, lockScreenOtherAccounts: version.lockScreenOtherAccounts });
+  renderOS(config, {
+    statusBarAccountSwitcher: version.statusBarAccountSwitcher,
+    lockScreenOtherAccounts: version.lockScreenOtherAccounts,
+    sessionScreenAccounts: version.sessionScreenAccounts,
+  });

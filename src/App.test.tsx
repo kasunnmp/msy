@@ -12,6 +12,7 @@ function renderOS({
   switcher = 'D' as StatusBarAccountSwitcher,
   unread = false,
   lockScreen = 'row' as 'row' | 'switch-button',
+  sessionScreen = 'row' as 'row' | 'none',
 } = {}) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
@@ -20,7 +21,7 @@ function renderOS({
     activeId: 'daniel',
     passkey,
     loadingMs: 0,
-    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread, lockScreenOtherAccounts: lockScreen },
+    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread, lockScreenOtherAccounts: lockScreen, sessionScreenAccounts: sessionScreen },
   });
   const user = userEvent.setup();
   render(
@@ -413,5 +414,16 @@ describe('Version D lock screen: "Switch accounts" button only', () => {
     const { os } = renderOS({ lockScreen: 'switch-button', count: 1 });
     await act(() => os.lockScreen());
     expect(screen.queryByRole('button', { name: 'Switch accounts' })).toBeNull();
+  });
+});
+
+describe('Version D Power screen: the three actions only', () => {
+  it('shows Lock screen, All accounts and Log out, and no accounts', async () => {
+    const { user } = renderOS({ sessionScreen: 'none' });
+    await user.click(screen.getByRole('button', { name: 'Power' }));
+    const dialog = screen.getByRole('dialog', { name: 'Session' });
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Lock screen', 'All accounts', 'Log out']);
+    expect(within(dialog).queryByText(/switch to/i)).toBeNull();
+    expect(within(dialog).queryByText(/Daniel|Hayden/)).toBeNull();
   });
 });

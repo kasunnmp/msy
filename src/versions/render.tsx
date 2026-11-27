@@ -7,7 +7,7 @@ import { createWebAuthnProvider, SimulatedPasskeyProvider, type PasskeyProvider 
 import type { DeviceSettings } from '../os/types';
 
 /** Every version runs the same OS and switching core; only the setting differs. */
-export function renderOS(config: LaunchConfig, versionSettings: Pick<DeviceSettings, 'statusBarAccountSwitcher' | 'lockScreenOtherAccounts'>) {
+export function renderOS(config: LaunchConfig, versionSettings: Pick<DeviceSettings, 'statusBarAccountSwitcher' | 'lockScreenOtherAccounts' | 'sessionScreenAccounts'>) {
   const accounts = seedAccounts(config.accounts);
 
   // ?passkey=webauthn uses the real platform prompt. It needs an auth server that

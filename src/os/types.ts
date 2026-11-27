@@ -71,12 +71,15 @@ export interface DeviceSettings {
    * only a "Switch accounts" button that opens the account grid.
    */
   lockScreenOtherAccounts: 'row' | 'switch-button';
+  /** Session action screen (Power): the "SWITCH TO" row and Add account, or the three actions only. */
+  sessionScreenAccounts: 'row' | 'none';
 }
 
 export const DEFAULT_SETTINGS: DeviceSettings = {
   statusBarAccountSwitcher: 'D',
   showUnreadCounts: false,
   lockScreenOtherAccounts: 'row',
+  sessionScreenAccounts: 'row',
 };
 
 /** Status Bar surfaces. Only one is open at a time. */
