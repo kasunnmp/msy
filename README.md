@@ -148,8 +148,17 @@ until (1) is connected.
   (B/C), only for other accounts and only when the setting is on. The setting
   is in the version picker and in Quick Settings.
 - **"Manage accounts on this device":** opens the Login grid in the same way
-  as "All accounts", so it locks the current session first. Removing accounts
-  in the grid is out of scope.
+  as "All accounts", so it locks the current session first.
+- **Removing an account (Login grid, Figma `638-1197`):** hovering a tile (or
+  focusing it with the keyboard) shows its hover variant and the "Dismiss" ×
+  at the top-left. The × is its own button, "Remove {Name}, {Organisation}
+  from this device". The design has no confirmation step, so a small dialog
+  asks to confirm, in the style of the existing alert card, with Cancel
+  focused first. It also says when a locked session will be closed. Removing
+  closes and discards any kept session and takes the account off every list.
+  It never deletes the account itself. Removing works only from the grid,
+  where nobody is signed in on screen. Fewer than 4 tiles are centred, as in
+  the Login frame.
 - **Quick Settings, Notifications, Action Hub:** minimal panels, so that "one
   Status Bar surface open at a time" can be tested.
 - **Wallpapers:** each demo person has a tint of the wallpaper, so the

@@ -11,6 +11,7 @@ export const assets = {
     add: a('icon-add.svg'),
     key: a('icon-key.svg'),
     arrowBack: a('icon-arrow-back.svg'),
+    dismiss: a('icon-dismiss.svg'),
     globe: a('icon-globe.svg'),
     caretDown: a('icon-caret-down.svg'),
   },

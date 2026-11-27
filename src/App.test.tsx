@@ -190,9 +190,9 @@ describe('Version A: lock screen', () => {
     await user.click(screen.getByRole('button', { name: 'Power' }));
     await user.click(screen.getByRole('button', { name: 'All accounts' }));
     const page1 = screen.getByRole('list', { name: 'Accounts, page 1 of 2' });
-    expect(within(page1).getAllByRole('button')).toHaveLength(8);
+    expect(within(page1).getAllByRole('button', { name: /^Sign in as/ })).toHaveLength(8);
     await user.click(screen.getByRole('button', { name: 'Page 2 of 2' }));
-    expect(within(screen.getByRole('list', { name: 'Accounts, page 2 of 2' })).getAllByRole('button')).toHaveLength(2);
+    expect(within(screen.getByRole('list', { name: 'Accounts, page 2 of 2' })).getAllByRole('button', { name: /^Sign in as/ })).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Back to lock screen' }));
     expect(screen.getByRole('button', { name: 'Sign in as Daniel Ross, Revox' })).toBeInTheDocument();
   });
@@ -456,10 +456,60 @@ describe('most recently used account first, everywhere', () => {
     const others = within(screen.getByRole('list', { name: /someone else/i })).getAllByRole('button');
     expect(others[0]).toHaveAccessibleName('Sign in as Daniel Ross, Revox, signed in');
     await user.click(screen.getByRole('button', { name: 'All accounts' }));
-    const grid = within(screen.getByRole('list', { name: 'Accounts, page 1 of 2' })).getAllByRole('button');
+    const grid = within(screen.getByRole('list', { name: 'Accounts, page 1 of 2' })).getAllByRole('button', { name: /^Sign in as/ });
     expect(grid.slice(0, 2).map((b) => b.getAttribute('aria-label'))).toEqual([
       'Sign in as Ethan Brooks, MediTrust, signed in',
       'Sign in as Daniel Ross, Revox, signed in',
     ]);
+  });
+});
+
+describe('removing an account from this device (account grid)', () => {
+  const openGrid = async (os: OSController) => {
+    await act(() => os.showAllAccounts());
+  };
+
+  it('× → Remove takes the account off every list', async () => {
+    const { user, os } = renderOS({ count: 4 });
+    await openGrid(os);
+    await user.click(screen.getByRole('button', { name: 'Remove Melisa Fernando, MediTrust from this device' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Remove Melisa Fernando from this device?' });
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove Melisa Fernando, MediTrust' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Melisa/ })).toBeNull();
+    // Focus moves to the tile that took its place.
+    expect(screen.getByRole('button', { name: /^Sign in as Ethan Brooks/ })).toHaveFocus();
+    expect(os.getState().accounts.map((a) => a.id)).toEqual(['daniel', 'hayden', 'ethan']);
+  });
+
+  it('Cancel (or Esc) keeps the account and returns focus to its ×', async () => {
+    const { user, os } = renderOS({ count: 4 });
+    await openGrid(os);
+    const remove = screen.getByRole('button', { name: 'Remove Hayden Clarke, Revox from this device' });
+    await user.click(remove);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(os.getState().accounts).toHaveLength(4);
+  });
+
+  it('says when a locked session will be closed', async () => {
+    const { user, os } = renderOS({ count: 4 });
+    await openGrid(os); // Daniel's session is locked and kept
+    await user.click(screen.getByRole('button', { name: 'Remove Daniel Ross, Revox from this device' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent("Daniel's locked session on this device will be closed.");
+    await user.click(screen.getByRole('button', { name: 'Remove Daniel Ross, Revox' }));
+    // Daniel was the locked person: no lock screen to go back to.
+    expect(screen.queryByRole('button', { name: 'Back to lock screen' })).toBeNull();
+    expect(os.vault.has('daniel')).toBe(false);
+  });
+
+  it('the × is reachable with Tab after each tile', async () => {
+    const { user, os } = renderOS({ count: 2 });
+    await openGrid(os);
+    screen.getByRole('button', { name: /^Sign in as Daniel/ }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: /^Remove Daniel/ })).toHaveFocus();
   });
 });

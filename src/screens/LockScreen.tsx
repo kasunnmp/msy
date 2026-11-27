@@ -5,7 +5,9 @@ import { AddAccountButton, BackIconButton, TertiaryButton } from '../components/
 import { LockFooter } from '../components/LockFooter';
 import { formatDayMonth, formatTime, useNow } from '../components/useNow';
 import { byRecentUse, LOCK_ROW_LIMIT } from '../os/accounts';
-import { signInAsLabel } from '../os/labels';
+import { describeAccount, signInAsLabel } from '../os/labels';
+import { assets } from '../os/assets';
+import { RemoveAccountDialog } from '../components/RemoveAccountDialog';
 import type { OSState } from '../os/controller';
 import { useOS } from '../os/context';
 import type { Account, LockMode } from '../os/types';
@@ -126,6 +128,35 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
   const pageCount = Math.max(1, pages.length);
   const current = Math.min(page, pageCount - 1);
 
+  const [removing, setRemoving] = useState<Account | null>(null);
+  const focusAfterRemove = useRef<string | null>(null);
+
+  // After a removal, focus the tile that took its place, else Add account.
+  useEffect(() => {
+    const id = focusAfterRemove.current;
+    if (!id) return;
+    focusAfterRemove.current = null;
+    const target =
+      fallback.current?.querySelector<HTMLElement>(`button[data-account-control="${CSS.escape(id)}"]`) ??
+      Array.from(fallback.current?.querySelectorAll<HTMLElement>('.account-grid__actions button') ?? []).pop();
+    target?.focus();
+  });
+
+  const confirmRemove = () => {
+    if (!removing) return;
+    const index = accounts.findIndex((a) => a.id === removing.id);
+    const next = accounts[index + 1] ?? accounts[index - 1];
+    focusAfterRemove.current = next?.id ?? '__add__';
+    os.removeAccount(removing.id);
+    setRemoving(null);
+  };
+
+  const cancelRemove = () => {
+    const id = removing?.id;
+    setRemoving(null);
+    if (id) requestAnimationFrame(() => fallback.current?.querySelector<HTMLElement>(`[data-remove-account="${CSS.escape(id)}"]`)?.focus());
+  };
+
   const drag = useRef<{ x: number; id: number; moved: boolean } | null>(null);
   const [dragX, setDragX] = useState(0);
   const suppressClick = useRef(false);
@@ -160,7 +191,12 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
   const origin = { kind: 'lock', mode: 'all', page: current } as const;
 
   return (
-    <div className="account-grid" ref={fallback} tabIndex={-1} aria-label="Choose an account">
+    <div
+      className="account-grid"
+      ref={fallback}
+      tabIndex={-1}
+      aria-label="Choose an account"
+    >
       <div
         className="account-grid__viewport"
         onPointerDown={onPointerDown}
@@ -188,12 +224,22 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
               {...(i !== current ? { inert: '' } : {})}
             >
               {accountsOnPage.map((account) => (
-                <li key={account.id}>
+                <li key={account.id} className="account-grid__item">
                   <AccountTile
                     account={account}
                     {...statusFor(state, account)}
                     onSelect={() => os.selectAccount(account.id, origin)}
                   />
+                  {/* "Dismiss" from Login: shown on hover or keyboard focus. */}
+                  <button
+                    type="button"
+                    className="account-dismiss"
+                    aria-label={`Remove ${describeAccount(account)} from this device`}
+                    data-remove-account={account.id}
+                    onClick={() => setRemoving(account)}
+                  >
+                    <img src={assets.icon.dismiss} alt="" width={22} height={22} />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -214,6 +260,15 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
             />
           ))}
         </div>
+      )}
+
+      {removing && (
+        <RemoveAccountDialog
+          account={removing}
+          signedIn={state.keptIds.includes(removing.id)}
+          onConfirm={confirmRemove}
+          onCancel={cancelRemove}
+        />
       )}
 
       <div className="account-grid__actions">

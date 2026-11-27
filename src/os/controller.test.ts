@@ -224,4 +224,25 @@ describe('switching accounts', () => {
     os.toggleSurface('notifications');
     expect(os.getState().surface).toBeNull();
   });
+
+  it('removes an account from the device, closing any kept session', async () => {
+    const { os, passkey } = setup();
+    os.selectAccount('hayden', { kind: 'session' });
+    await approve(passkey);
+    await os.manageAccounts(); // Hayden locked; Daniel and Hayden kept
+    expect(os.getState().keptIds).toEqual(['daniel', 'hayden']);
+    os.removeAccount('daniel');
+    const s = os.getState();
+    expect(s.accounts.map((a) => a.id)).not.toContain('daniel');
+    expect(s.keptIds).toEqual(['hayden']);
+    expect(os.vault.has('daniel')).toBe(false);
+    os.removeAccount('hayden'); // the locked person
+    expect(os.getState().lockedId).toBeNull();
+  });
+
+  it('cannot remove accounts while someone is signed in on screen', () => {
+    const { os } = setup();
+    os.removeAccount('hayden');
+    expect(os.getState().accounts).toHaveLength(4);
+  });
 });

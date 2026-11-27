@@ -206,6 +206,26 @@ export class OSController {
     this.set({ view: { ...view, page } });
   }
 
+  /* ---------------- remove an account from this device ---------------- */
+
+  /**
+   * Removes a saved account from this device (Login account grid). Any session
+   * kept for it is closed and its sealed data discarded. Only possible while
+   * nobody is signed in on screen.
+   */
+  removeAccount(accountId: string) {
+    const { view, activeId } = this.state;
+    if (view.kind !== 'lock' || activeId === accountId) return;
+    if (!this.account(accountId)) return;
+    this.vault.discard(accountId);
+    this.set({
+      accounts: this.state.accounts.filter((a) => a.id !== accountId),
+      keptIds: this.state.keptIds.filter((id) => id !== accountId),
+      lockedId: this.state.lockedId === accountId ? null : this.state.lockedId,
+      view: { kind: 'lock', mode: 'all', page: view.page },
+    });
+  }
+
   /* ---------------- add account (existing Login flow) ---------------- */
 
   openAddAccount(origin: Origin) {
