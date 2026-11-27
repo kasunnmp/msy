@@ -1,0 +1,203 @@
+import { useRef, useState, type PointerEvent } from 'react';
+import { AccountTile } from '../components/AccountTile';
+import { Fog, Wallpaper } from '../components/Backdrop';
+import { AddAccountButton, BackIconButton, TertiaryButton } from '../components/Buttons';
+import { LockFooter } from '../components/LockFooter';
+import { formatDayMonth, formatTime, useNow } from '../components/useNow';
+import { byRecentUse, LOCK_ROW_LIMIT } from '../os/accounts';
+import { useOS } from '../os/context';
+import type { Account, LockMode } from '../os/types';
+import { fullName } from '../os/types';
+import { useInitialFocus } from './useInitialFocus';
+
+export const GRID_PAGE_SIZE = 8;
+
+function Clock() {
+  const now = useNow();
+  return (
+    <div className="lock-clock">
+      <p className="lock-clock__date">{formatDayMonth(now)}</p>
+      <p className="lock-clock__time">
+        <time dateTime={now.toISOString()}>{formatTime(now)}</time>
+      </p>
+    </div>
+  );
+}
+
+export function LockScreen({ mode, page }: { mode: LockMode; page: number }) {
+  const [state] = useOS();
+  const locked = state.accounts.find((a) => a.id === state.lockedId);
+  // With nobody locked (e.g. after Log out) the account grid is the only state.
+  const effectiveMode: LockMode = locked ? mode : 'all';
+
+  return (
+    <main className="screen lock-screen" aria-label="Lock screen">
+      <Wallpaper />
+      <Fog />
+      <Clock />
+      {effectiveMode === 'default' && locked ? <DefaultLock locked={locked} /> : <AccountGrid page={page} lockedId={state.lockedId} />}
+      <LockFooter />
+    </main>
+  );
+}
+
+/** Default locked state: the locked user, plus "SOMEONE ELSE?" when the device has other accounts. */
+function DefaultLock({ locked }: { locked: Account }) {
+  const [state, os] = useOS();
+  const lockedRef = useRef<HTMLDivElement>(null);
+  useInitialFocus(lockedRef);
+  const others = byRecentUse(state.accounts).filter((a) => a.id !== locked.id);
+  const shown = others.slice(0, LOCK_ROW_LIMIT);
+  const origin = { kind: 'lock', mode: 'default' } as const;
+
+  return (
+    <>
+      <div className="lock-user" ref={lockedRef} tabIndex={-1}>
+        <AccountTile
+          account={locked}
+          showOrganisation={false}
+          actionLabel={`Unlock as ${fullName(locked)}`}
+          onSelect={() => os.selectAccount(locked.id, origin)}
+        />
+      </div>
+
+      {others.length > 0 && (
+        <section className="someone-else" aria-labelledby="someone-else-label">
+          <h2 id="someone-else-label" className="section-label">
+            Someone else?
+          </h2>
+          <ul className="account-row account-row--sm" aria-labelledby="someone-else-label">
+            {shown.map((account) => (
+              <li key={account.id}>
+                <AccountTile
+                  account={account}
+                  size="sm"
+                  actionLabel={`Sign in as ${fullName(account)}`}
+                  onSelect={() => os.selectAccount(account.id, origin)}
+                />
+              </li>
+            ))}
+          </ul>
+          <div className="someone-else__actions">
+            {others.length > shown.length && (
+              <TertiaryButton onClick={() => os.setLockMode('all')}>
+                All accounts
+              </TertiaryButton>
+            )}
+            <AddAccountButton onClick={() => os.openAddAccount(origin)} />
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Account-selection state: the full Login grid, 8 per page, swipe or drag between pages. */
+function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null }) {
+  const [state, os] = useOS();
+  const fallback = useRef<HTMLDivElement>(null);
+  useInitialFocus(fallback);
+
+  const accounts = byRecentUse(state.accounts);
+  const pages: Account[][] = [];
+  for (let i = 0; i < accounts.length; i += GRID_PAGE_SIZE) pages.push(accounts.slice(i, i + GRID_PAGE_SIZE));
+  const pageCount = Math.max(1, pages.length);
+  const current = Math.min(page, pageCount - 1);
+
+  const drag = useRef<{ x: number; id: number; moved: boolean } | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const suppressClick = useRef(false);
+
+  const go = (p: number) => os.setLockPage(Math.max(0, Math.min(pageCount - 1, p)));
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (pageCount < 2) return;
+    drag.current = { x: e.clientX, id: e.pointerId, moved: false };
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    if (!d.moved && Math.abs(dx) > 8) {
+      d.moved = true;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    }
+    if (d.moved) setDragX(dx);
+  };
+  const onPointerEnd = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !d.moved) return;
+    suppressClick.current = true;
+    const dx = e.clientX - d.x;
+    setDragX(0);
+    if (dx < -60) go(current + 1);
+    else if (dx > 60) go(current - 1);
+  };
+
+  const origin = { kind: 'lock', mode: 'all', page: current } as const;
+
+  return (
+    <div className="account-grid" ref={fallback} tabIndex={-1} aria-label="Choose an account">
+      <div
+        className="account-grid__viewport"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClickCapture={(e) => {
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        }}
+      >
+        <div
+          className={`account-grid__track${dragX ? ' is-dragging' : ''}`}
+          style={{ transform: `translateX(calc(${-current * 100}% + ${dragX}px))` }}
+        >
+          {pages.map((accountsOnPage, i) => (
+            <ul
+              key={i}
+              className="account-grid__page"
+              aria-label={`Accounts, page ${i + 1} of ${pageCount}`}
+              aria-hidden={i !== current ? 'true' : undefined}
+              {...(i !== current ? { inert: '' } : {})}
+            >
+              {accountsOnPage.map((account) => (
+                <li key={account.id}>
+                  <AccountTile
+                    account={account}
+                    actionLabel={`Sign in as ${fullName(account)}`}
+                    onSelect={() => os.selectAccount(account.id, origin)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </div>
+
+      {pageCount > 1 && (
+        <div className="pagination" role="group" aria-label="Pages">
+          {pages.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              className={`pagination__dot${i === current ? ' is-current' : ''}`}
+              aria-label={`Page ${i + 1} of ${pageCount}`}
+              aria-current={i === current ? 'page' : undefined}
+              onClick={() => go(i)}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="account-grid__actions">
+        {lockedId && <BackIconButton label="Back to lock screen" onClick={() => os.setLockMode('default')} />}
+        <AddAccountButton onClick={() => os.openAddAccount(origin)} />
+      </div>
+    </div>
+  );
+}

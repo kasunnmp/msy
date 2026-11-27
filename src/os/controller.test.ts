@@ -1,0 +1,180 @@
+import { seedAccounts, switchRowAccounts } from './accounts';
+import { OSController } from './controller';
+import { SimulatedPasskeyProvider, type PasskeyProvider, type PasskeyResult } from './passkey';
+import { SessionVault } from './vault';
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function setup(count = 4) {
+  const accounts = seedAccounts(count, 1_000_000);
+  const passkey = new SimulatedPasskeyProvider();
+  const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0 });
+  return { os, passkey };
+}
+
+async function approve(passkey: SimulatedPasskeyProvider) {
+  await flush();
+  passkey.pending!.approve();
+  for (let i = 0; i < 10; i++) await flush();
+}
+
+describe('switch row', () => {
+  it('shows at most 4 tiles including the current account, by recent use', () => {
+    const accounts = seedAccounts(10, 1_000_000);
+    const row = switchRowAccounts(accounts, 'daniel');
+    expect(row.map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'ethan']);
+  });
+
+  it('always includes the current account', () => {
+    const accounts = seedAccounts(10, 1_000_000);
+    expect(switchRowAccounts(accounts, 'ava')[0].id).toBe('ava');
+    expect(switchRowAccounts(accounts, 'ava')).toHaveLength(4);
+  });
+});
+
+describe('switching accounts', () => {
+  it('A → B → A restores A, and returning to A needs A’s passkey', async () => {
+    const { os, passkey } = setup();
+    os.openApp('mail');
+    os.openApp('messages');
+    const [mail] = os.getState().windows;
+    os.setWindowText(mail.id, 'Daniel private draft');
+    os.moveWindow(mail.id, 300, 222);
+    const aWindows = os.getState().windows;
+
+    os.openSessionScreen();
+    os.selectAccount('hayden', { kind: 'session' });
+    await flush();
+    expect(passkey.pending?.account.id).toBe('hayden');
+    await approve(passkey);
+
+    let s = os.getState();
+    expect(s.activeId).toBe('hayden');
+    expect(s.view.kind).toBe('desktop');
+    expect(s.windows).toEqual([]); // fresh session
+    // None of A's content is reachable while B is active.
+    expect(JSON.stringify(s)).not.toContain('Daniel private draft');
+    expect(os.vault.has('daniel')).toBe(true);
+
+    os.openApp('files');
+    os.openSessionScreen();
+    os.selectAccount('daniel', { kind: 'session' });
+    await flush();
+    expect(passkey.pending?.account.id).toBe('daniel'); // A's own passkey
+    await approve(passkey);
+
+    s = os.getState();
+    expect(s.activeId).toBe('daniel');
+    expect(s.windows).toEqual(aWindows);
+    expect(os.vault.has('hayden')).toBe(true);
+  });
+
+  it('cancel returns to the session screen, leaves A unchanged and refocuses the tile', async () => {
+    const { os, passkey } = setup();
+    os.openApp('mail');
+    const before = os.getState().windows;
+    os.openSessionScreen();
+    os.selectAccount('hayden', { kind: 'session' });
+    await flush();
+    passkey.pending!.cancel();
+    await flush();
+    const s = os.getState();
+    expect(s.view).toEqual({ kind: 'session' });
+    expect(s.activeId).toBe('daniel');
+    expect(s.windows).toBe(before);
+    expect(s.focusReturn).toBe('hayden');
+    expect(os.vault.has('hayden')).toBe(false);
+  });
+
+  it('failure stays on the focused account in the failed state and changes nothing', async () => {
+    const { os, passkey } = setup();
+    await os.lockScreen();
+    os.selectAccount('hayden', { kind: 'lock', mode: 'default' });
+    await flush();
+    passkey.pending!.fail();
+    await flush();
+    const s = os.getState();
+    expect(s.view).toMatchObject({ kind: 'passkey', accountId: 'hayden', phase: 'failed' });
+    expect(s.activeId).toBeNull();
+    expect(s.lockedId).toBe('daniel');
+    expect(os.vault.has('daniel')).toBe(true);
+  });
+
+  it('cancel from the lock screen returns to the lock screen with the session still locked', async () => {
+    const { os, passkey } = setup();
+    await os.lockScreen();
+    os.selectAccount('melisa', { kind: 'lock', mode: 'default' });
+    await flush();
+    passkey.pending!.cancel();
+    await flush();
+    expect(os.getState().view).toMatchObject({ kind: 'lock', mode: 'default' });
+    expect(os.getState().activeId).toBeNull();
+    expect(os.vault.has('daniel')).toBe(true);
+  });
+
+  it('the current account is not an action', async () => {
+    const { os, passkey } = setup();
+    os.openSessionScreen();
+    os.selectAccount('daniel', { kind: 'session' });
+    await flush();
+    expect(passkey.pending).toBeNull();
+    expect(os.getState().view).toEqual({ kind: 'session' });
+  });
+
+  it('never opens a session without a passkey proof for that account', async () => {
+    const accounts = seedAccounts(3, 1_000_000);
+    let stolen: PasskeyResult | null = null;
+    const otherProvider = new SimulatedPasskeyProvider();
+    const forged: PasskeyProvider = {
+      async request() {
+        // A proof minted for another account must not unlock this one.
+        const p = otherProvider.request(accounts[2], new AbortController().signal);
+        otherProvider.pending!.approve();
+        stolen = await p;
+        return stolen;
+      },
+    };
+    const os = new OSController({ accounts, activeId: 'daniel', passkey: forged, loadingMs: 0 });
+    os.openSessionScreen();
+    os.selectAccount('hayden', { kind: 'session' });
+    for (let i = 0; i < 10; i++) await flush();
+    expect(os.getState().activeId).toBe('daniel');
+    expect(os.getState().view).toMatchObject({ kind: 'passkey', phase: 'failed' });
+  });
+
+  it('the vault refuses to open without a proof for the account', async () => {
+    const vault = new SessionVault();
+    await vault.seal('daniel', { windows: [] });
+    const p = new SimulatedPasskeyProvider();
+    const req = p.request(seedAccounts(2)[1], new AbortController().signal);
+    p.pending!.approve();
+    const result = await req;
+    if (result.status !== 'success') throw new Error('expected success');
+    await expect(vault.open('daniel', result.proof)).rejects.toThrow();
+  });
+
+  it('"All accounts" locks the session and opens the account grid', async () => {
+    const { os } = setup();
+    await os.showAllAccounts();
+    expect(os.getState().view).toMatchObject({ kind: 'lock', mode: 'all' });
+    expect(os.getState().activeId).toBeNull();
+    expect(os.vault.has('daniel')).toBe(true);
+  });
+
+  it('switching from the lock screen restores the locked user’s own session only with their passkey', async () => {
+    const { os, passkey } = setup();
+    os.openApp('workspace');
+    await os.lockScreen();
+    os.selectAccount('daniel', { kind: 'lock', mode: 'default' });
+    await approve(passkey);
+    expect(os.getState().activeId).toBe('daniel');
+    expect(os.getState().windows.map((w) => w.appId)).toEqual(['workspace']);
+  });
+
+  it('updates most-recent use after switching', async () => {
+    const { os, passkey } = setup(6);
+    os.selectAccount('benjamin', { kind: 'session' });
+    await approve(passkey);
+    expect(switchRowAccounts(os.getState().accounts, 'benjamin').map((a) => a.id)).toEqual(['benjamin', 'daniel', 'hayden', 'melisa']);
+  });
+});
