@@ -58,6 +58,9 @@ that opens straight into it.
 Links from before the rename still work: `#v1…` opens Version A and `#d…`
 opens Version C.
 
+Inside any version, the small faint button in the bottom-left corner (showing
+the version letter) goes back to the picker.
+
 To add a version, add an entry to `versions` in `src/versions/index.ts`.
 
 Useful URL parameters (local dev):
