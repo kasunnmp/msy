@@ -1,11 +1,11 @@
 import type { Account, AvatarLayer } from '../os/types';
-import { fullName } from '../os/types';
+import { activeNowLabel } from '../os/labels';
 
 export type TileSize = 'lg' | 'sm';
 
-function Layers({ layers, className }: { layers: AvatarLayer[]; className: string }) {
+export function AvatarLayers({ layers, className, shake }: { layers: AvatarLayer[]; className: string; shake?: boolean }) {
   return (
-    <span className={className} aria-hidden="true">
+    <span className={`${className}${shake ? ' is-shaking' : ''}`} aria-hidden="true">
       <span className="avatar__fill" />
       {layers.map((layer, i) => (
         <img key={i} alt="" src={layer.src} className={layer.style === 'cover-tall' ? 'avatar__img avatar__img--tall' : 'avatar__img'} draggable={false} />
@@ -15,14 +15,31 @@ function Layers({ layers, className }: { layers: AvatarLayer[]; className: strin
   );
 }
 
+/** Green dot on an avatar for an account with a kept session. */
+export function SignedInDot() {
+  return <span className="signed-in-dot" aria-hidden="true" />;
+}
+
+export function UnreadBadge({ count }: { count: number }) {
+  return (
+    <span className="unread-badge" aria-hidden="true">
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
 interface AccountTileProps {
   account: Account;
   size?: TileSize;
-  /** Organisation name and logo, as on Login. Hidden in the focused state. */
+  /** Organisation name and logo, as on Login. */
   showOrganisation?: boolean;
-  /** Shows the "Active" badge, announced as current, and is never an action. */
+  /** Shows the "Active" badge, announced as "active now", and is never an action. */
   current?: boolean;
-  /** When set, the tile is a real button with this accessible name. */
+  /** Account has a kept session. */
+  signedIn?: boolean;
+  /** Unread count, only passed when the device shows counts for other accounts. */
+  unread?: number;
+  /** When set (with onSelect), the tile is a real button with this accessible name. */
   actionLabel?: string;
   onSelect?: () => void;
   /** Re-keyed on every failure so the shake animation replays. */
@@ -39,27 +56,27 @@ export function AccountTile({
   size = 'lg',
   showOrganisation = true,
   current = false,
+  signedIn = false,
+  unread,
   actionLabel,
   onSelect,
   shakeKey,
   className = '',
 }: AccountTileProps) {
-  const classes = ['account-tile', `account-tile--${size}`, current && 'account-tile--current', className]
-    .filter(Boolean)
-    .join(' ');
+  const classes = ['account-tile', `account-tile--${size}`, current && 'account-tile--current', className].filter(Boolean).join(' ');
 
   const content = (
     <>
-      <Layers
-        key={shakeKey}
-        layers={account.avatarLayers}
-        className={`account-tile__avatar avatar${shakeKey ? ' is-shaking' : ''}`}
-      />
+      <span className="account-tile__avatar-wrap">
+        <AvatarLayers key={shakeKey} layers={account.avatarLayers} className="account-tile__avatar avatar" shake={!!shakeKey} />
+        {signedIn && !current && <SignedInDot />}
+        {!!unread && !current && <UnreadBadge count={unread} />}
+      </span>
       <span className="account-tile__text" aria-hidden={actionLabel || current ? 'true' : undefined}>
         <span className="account-tile__name">{account.firstName}</span>
         {showOrganisation && <span className="account-tile__org">{account.organisation.name}</span>}
       </span>
-      {showOrganisation && <Layers layers={account.organisation.logoLayers} className="account-tile__org-logo avatar" />}
+      {showOrganisation && <AvatarLayers layers={account.organisation.logoLayers} className="account-tile__org-logo avatar" />}
       {current && (
         <span className="account-tile__badge" aria-hidden="true">
           Active
@@ -70,22 +87,16 @@ export function AccountTile({
 
   if (onSelect && !current) {
     return (
-      <button
-        type="button"
-        className={classes}
-        aria-label={actionLabel ?? fullName(account)}
-        data-account-tile={account.id}
-        onClick={onSelect}
-      >
+      <button type="button" className={classes} aria-label={actionLabel} data-account-control={account.id} onClick={onSelect}>
         {content}
       </button>
     );
   }
 
   return (
-    <div className={classes} data-account-tile={account.id} aria-current={current ? 'true' : undefined}>
+    <div className={classes} data-account-control={account.id} aria-current={current ? 'true' : undefined}>
       {content}
-      {current && <span className="visually-hidden">{fullName(account)}, current account</span>}
+      {current && <span className="visually-hidden">{activeNowLabel(account)}</span>}
     </div>
   );
 }

@@ -1,10 +1,19 @@
 # Maisey OS: faster account switching
 
 A prototype of quick switching between accounts saved on the same device.
-Design: Figma "Maisey OS – Core", flow section `4837:5572`.
+Three entry points share one switching core:
 
-- **From the desktop:** Power → click a person → passkey (2 clicks + passkey).
-- **From the lock screen:** click a person → passkey (1 click + passkey).
+| | Entry point | Target |
+| --- | --- | --- |
+| **Version 1** (always on) | Session action screen: Power → person → passkey | 2 clicks + passkey |
+| | Lock screen: person → passkey | 1 click + passkey |
+| **Version B** | Account menu, right end of the Status Bar: avatar → person → passkey | 2 clicks + passkey |
+| **Version D** | Account switcher, left end of the Status Bar: current person → person → passkey | 2 clicks + passkey |
+
+B and D are alternatives, selected by the device setting
+`statusBarAccountSwitcher = "B" | "D" | "off"` (default `"D"`). Only one renders.
+
+Design: Figma "Maisey OS – Core", flow section `4837-5572` (Version 1).
 
 ## Run
 
@@ -16,24 +25,31 @@ npm run dev
 ### Version picker (user testing)
 
 Opening the app with nothing after `#` shows a facilitator screen. On it you
-choose the version to test (Version 1 is the default) and how many accounts are
-saved on the device. **Start** opens that version full screen. **Copy participant
-link** gives a link that opens straight into it.
+choose:
 
-| Link | Opens |
+- the version: D (default), B, or Version 1 only;
+- how many accounts are saved on the device;
+- whether "Show unread counts for other accounts" is on (default off).
+
+**Start** opens that setup full screen. **Copy participant link** gives a link
+that opens straight into it.
+
+| Link ending | Opens |
 | --- | --- |
-| `#v1` | Version 1, 10 accounts |
-| `#v1-4-accounts` | Version 1, 4 accounts |
-| `#v1-1-account` | Version 1, single-account device |
+| `#d` | Version D (+ Version 1), 10 accounts |
+| `#b` | Version B (+ Version 1), 10 accounts |
+| `#v1` | Version 1 only |
+| `#d-4-accounts` | …with 4 accounts |
+| `#b-1-account` | …on a single-account device |
+| `#d-unread` | …with unread counts for other accounts on |
 
-To add a version, write its `render` function (see `src/versions/v1.tsx`) and
-add an entry to `versions` in `src/versions/index.ts`.
+To add a version, add an entry to `versions` in `src/versions/index.ts`.
 
 Useful URL parameters (local dev):
 
 | Parameter | Effect |
 | --- | --- |
-| `?version=v1&accounts=4` | Same as `#v1-4-accounts` |
+| `?version=d&accounts=4&unread=1` | Same as `#d-4-accounts-unread` |
 | `?passkey=webauthn` | Use the real platform prompt instead of the simulated one (needs an auth server, see below) |
 
 ```bash
@@ -48,7 +64,10 @@ npm run build     # typecheck + production build
 | Flow and state (session screen, lock screen, passkey, sign-in) | `src/os/controller.ts` |
 | Passkey prompt: WebAuthn provider + simulated provider, one-time sign-in proofs | `src/os/passkey.ts` |
 | Locked sessions, encrypted with AES-GCM | `src/os/vault.ts` |
-| Account tile (Login), large and small size | `src/components/AccountTile.tsx` |
+| Account tile (Login), large and small size; signed-in dot, unread badge | `src/components/AccountTile.tsx` |
+| Versions B and D: triggers, account menu / dropdown | `src/components/AccountSwitcher.tsx` |
+| Status Bar surfaces (one open at a time), Quick Settings | `src/components/StatusBar.tsx`, `Popover.tsx`, `StatusPanels.tsx` |
+| Accessible names | `src/os/labels.ts` |
 | Session action screen | `src/screens/SessionScreen.tsx` |
 | Lock screen (default state + account grid) | `src/screens/LockScreen.tsx` |
 | Focused state, passkey and loading | `src/screens/FocusedAccountScreen.tsx` |
@@ -79,17 +98,34 @@ until (1) is connected.
 
 ### Decisions to confirm with design
 
-- **Lock screen with many accounts:** "SOMEONE ELSE?" shows the 3 most
-  recently used other accounts (as in the design, mirroring the 4-tile limit on
-  the session screen). With more accounts, an "All accounts" tertiary button
-  appears next to "Add account" and opens the account grid, so every account
-  stays reachable.
-- **Single-account lock screen:** the whole block under the locked user is
+- **Lock screen with many accounts:** "SOMEONE ELSE?" shows the first 3
+  other accounts in added order, mirroring the 4-tile limit on the session
+  screen. With more accounts, an "All accounts" tertiary button appears next
+  to "Add account" and opens the account grid, so every account stays
+  reachable.
+- **Single-account lock screen:** the whole block under the locked person is
   hidden, including "Add account", to match the current single-user lock
   screen.
 - **Passkey failed:** the focused avatar shakes and becomes a button to try
-  again. The Login back-arrow button returns to the previous screen.
+  again. The Login back-arrow button returns to where the switch started.
+- **Cancel from B or D:** the menu reopens with focus on the row that was
+  used ("return to where the switch started, unchanged").
+- **Menu row highlight:** "primary" is taken as base/foreground `#202020`
+  with white text. No primary colour token came through from Figma.
+- **"Signed in":** the green dot appears on every account list (tiles, rows).
+  The "Signed in" text appears only in the B and D rows, which have a text
+  line for it. Tiles keep their organisation line as in Figma.
+- **Unread counts:** a red badge on the avatar (tiles) or at the row end
+  (B/D), only for other accounts and only when the setting is on. The setting
+  is in the version picker and in Quick Settings.
+- **"Manage accounts on this device":** opens the Login grid in the same way
+  as "All accounts", so it locks the current session first. Removing accounts
+  in the grid is out of scope.
+- **Quick Settings, Notifications, Action Hub:** minimal panels, so that "one
+  Status Bar surface open at a time" can be tested.
+- **Wallpapers:** each demo person has a tint of the wallpaper, so the
+  cross-fade to "their wallpaper" can be seen.
 - **Log out:** ends the session (nothing is kept) and shows the account grid.
-  Other users' locked sessions are untouched.
+  Other people's locked sessions are untouched.
 - **Add account:** a placeholder screen stands in for the existing Login "Add
   account" flow, which is not in this repository.

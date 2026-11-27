@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { SimulatedPasskeyDialog } from './components/SimulatedPasskeyDialog';
+import { ToastView } from './components/ToastView';
 import { useOS } from './os/context';
 import { SimulatedPasskeyProvider } from './os/passkey';
 import { fullName, type View } from './os/types';
@@ -20,8 +21,6 @@ function useAnnouncement(): string {
       setMessage(view.phase === 'failed' ? `Passkey for ${name(view.accountId)} failed.` : `Requesting passkey for ${name(view.accountId)}.`);
     } else if (view.kind === 'loading') {
       setMessage(`Signing in as ${name(view.accountId)}.`);
-    } else if (view.kind === 'desktop' && state.activeId) {
-      setMessage(`Signed in as ${name(state.activeId)}.`);
     } else if (view.kind === 'lock') {
       setMessage('Locked.');
     }
@@ -33,7 +32,7 @@ function useAnnouncement(): string {
 function Screen({ view, previous }: { view: View; previous: View['kind'] | null }) {
   switch (view.kind) {
     case 'desktop':
-      return <Desktop returningFromSession={previous === 'session'} />;
+      return <Desktop returningFromSession={previous === 'session'} entering={previous === 'loading'} />;
     case 'session':
       return <SessionScreen />;
     case 'lock':
@@ -58,6 +57,7 @@ export function App({ passkey }: { passkey: unknown }) {
   return (
     <div className="os">
       <Screen view={state.view} previous={prevKind} />
+      <ToastView />
       {passkey instanceof SimulatedPasskeyProvider && <SimulatedPasskeyDialog provider={passkey} />}
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}

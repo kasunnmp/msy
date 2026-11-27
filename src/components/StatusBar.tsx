@@ -1,18 +1,46 @@
-import { forwardRef } from 'react';
+import { forwardRef, useRef } from 'react';
 import { assets } from '../os/assets';
+import { useOS } from '../os/context';
+import { AccountAvatarTrigger, AccountMenu, AccountNameTrigger } from './AccountSwitcher';
+import { ActionHubPanel, NotificationsPanel, QuickSettingsPanel } from './StatusPanels';
 import { formatDayMonth, formatTime, useNow } from './useNow';
 
 export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(function StatusBar({ onPower }, powerRef) {
+  const [state, os] = useOS();
   const now = useNow();
+  const settingsRef = useRef<HTMLButtonElement>(null);
+  const hubRef = useRef<HTMLButtonElement>(null);
+  const alertsRef = useRef<HTMLButtonElement>(null);
+  const accountRef = useRef<HTMLButtonElement>(null);
+
+  const account = os.account(state.activeId);
+  const switcher = state.settings.statusBarAccountSwitcher;
+  const surface = state.surface;
+  const menuOpen = surface === 'account-menu';
+
   return (
     <header className="status-bar">
       <img className="status-bar__bg" src={assets.statusBar.bg} alt="" aria-hidden="true" />
+
+      {switcher === 'D' && account && (
+        <div className="status-bar__left">
+          <AccountNameTrigger ref={accountRef} account={account} open={menuOpen} onClick={() => os.toggleSurface('account-menu')} />
+        </div>
+      )}
+
       <div className="status-bar__icons">
         <p className="status-bar__date">
           {formatDayMonth(now)}&nbsp;&nbsp;{formatTime(now)}
         </p>
         <span className="status-bar__slot status-bar__slot--settings">
-          <button type="button" className="status-icon status-icon--settings" aria-label="Settings">
+          <button
+            ref={settingsRef}
+            type="button"
+            className={`status-icon status-icon--settings${surface === 'quick-settings' ? ' is-open' : ''}`}
+            aria-label="Quick Settings"
+            aria-expanded={surface === 'quick-settings'}
+            onClick={() => os.toggleSurface('quick-settings')}
+          >
             <img src={assets.statusBar.settings} alt="" width={24} height={24} />
           </button>
         </span>
@@ -22,7 +50,14 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(
           </button>
         </span>
         <span className="status-bar__slot status-bar__slot--metrics">
-          <button type="button" className="notif-pill notif-pill--hub" aria-label="Action Hub, 5 items">
+          <button
+            ref={hubRef}
+            type="button"
+            className={`notif-pill notif-pill--hub${surface === 'action-hub' ? ' is-open' : ''}`}
+            aria-label="Action Hub, 5 items"
+            aria-expanded={surface === 'action-hub'}
+            onClick={() => os.toggleSurface('action-hub')}
+          >
             <span className="notif-pill__count notif-pill__count--hub">
               <img src={assets.statusBar.actionHubTags} alt="" width={24} height={10} />
               <span>5</span>
@@ -32,15 +67,32 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(
             </span>
           </button>
         </span>
-        <span className="status-bar__slot status-bar__slot--alerts">
-          <button type="button" className="notif-pill" aria-label="Notifications, 6 new">
+        <span className={`status-bar__slot status-bar__slot--alerts${switcher === 'B' ? ' has-account' : ''}`}>
+          <button
+            ref={alertsRef}
+            type="button"
+            className={`notif-pill${surface === 'notifications' ? ' is-open' : ''}`}
+            aria-label="Notifications, 6 new"
+            aria-expanded={surface === 'notifications'}
+            onClick={() => os.toggleSurface('notifications')}
+          >
             <span className="notif-pill__count">6</span>
             <span className="notif-pill__icon">
               <img src={assets.statusBar.bell} alt="" width={22} height={22} />
             </span>
           </button>
         </span>
+        {switcher === 'B' && account && (
+          <span className="status-bar__slot status-bar__slot--account">
+            <AccountAvatarTrigger ref={accountRef} account={account} open={menuOpen} onClick={() => os.toggleSurface('account-menu')} />
+          </span>
+        )}
       </div>
+
+      {surface === 'quick-settings' && <QuickSettingsPanel state={state} os={os} anchorRef={settingsRef} />}
+      {surface === 'action-hub' && <ActionHubPanel state={state} os={os} anchorRef={hubRef} />}
+      {surface === 'notifications' && <NotificationsPanel state={state} os={os} anchorRef={alertsRef} />}
+      {menuOpen && switcher !== 'off' && account && <AccountMenu variant={switcher} state={state} os={os} anchorRef={accountRef} />}
     </header>
   );
 });

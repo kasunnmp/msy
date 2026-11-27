@@ -1,12 +1,13 @@
 import { App } from '../App';
+import type { LaunchConfig } from '../launch';
 import { seedAccounts } from '../os/accounts';
 import { OSContext } from '../os/context';
 import { OSController } from '../os/controller';
 import { createWebAuthnProvider, SimulatedPasskeyProvider, type PasskeyProvider } from '../os/passkey';
-import type { LaunchConfig } from '../launch';
+import type { StatusBarAccountSwitcher } from '../os/types';
 
-/** Version 1: SWITCH TO row on the session screen, SOMEONE ELSE? on the lock screen. */
-export function renderV1(config: LaunchConfig) {
+/** Every version runs the same OS and switching core; only the setting differs. */
+export function renderOS(config: LaunchConfig, statusBarAccountSwitcher: StatusBarAccountSwitcher) {
   const accounts = seedAccounts(config.accounts);
 
   // ?passkey=webauthn uses the real platform prompt. It needs an auth server that
@@ -22,7 +23,12 @@ export function renderV1(config: LaunchConfig) {
         })
       : new SimulatedPasskeyProvider();
 
-  const os = new OSController({ accounts, activeId: accounts[0].id, passkey });
+  const os = new OSController({
+    accounts,
+    activeId: accounts[0].id,
+    passkey,
+    settings: { statusBarAccountSwitcher, showUnreadCounts: config.showUnreadCounts },
+  });
 
   return (
     <OSContext.Provider value={os}>

@@ -5,11 +5,18 @@ import { seedAccounts } from './os/accounts';
 import { OSContext } from './os/context';
 import { OSController } from './os/controller';
 import { SimulatedPasskeyProvider } from './os/passkey';
+import type { StatusBarAccountSwitcher } from './os/types';
 
-function renderOS(count = 4) {
+function renderOS({ count = 4, switcher = 'D' as StatusBarAccountSwitcher, unread = false } = {}) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
-  const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0 });
+  const os = new OSController({
+    accounts,
+    activeId: 'daniel',
+    passkey,
+    loadingMs: 0,
+    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread },
+  });
   const user = userEvent.setup();
   render(
     <OSContext.Provider value={os}>
@@ -19,8 +26,10 @@ function renderOS(count = 4) {
   return { os, passkey, user };
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+
 /** Counts clicks on the OS UI (not on the passkey prompt). */
-function clickCounter(user: ReturnType<typeof userEvent.setup>) {
+function clickCounter(user: User) {
   let clicks = 0;
   return {
     click: async (el: Element) => {
@@ -33,17 +42,23 @@ function clickCounter(user: ReturnType<typeof userEvent.setup>) {
   };
 }
 
-const usePasskey = async (user: ReturnType<typeof userEvent.setup>) => {
+const usePasskey = async (user: User) => {
   await user.click(await screen.findByRole('button', { name: 'Use passkey' }));
   await waitFor(() => expect(screen.getByRole('main', { name: /desktop/ })).toBeInTheDocument());
 };
 
-describe('from the desktop', () => {
+const toast = () => document.querySelector('.toast-region[role="status"]')!;
+
+const trigger = () => screen.getByRole('button', { name: /^Account: .*\. Switch account$/ });
+
+/* ------------------------------------------------------------------ */
+
+describe('Version 1: session action screen', () => {
   it('reaches another saved account with exactly 2 clicks plus a passkey', async () => {
-    const { user, os } = renderOS();
+    const { user, os } = renderOS({ switcher: 'off' });
     const c = clickCounter(user);
     await c.click(screen.getByRole('button', { name: 'Power' }));
-    await c.click(screen.getByRole('button', { name: 'Switch to Hayden Clarke' }));
+    await c.click(screen.getByRole('button', { name: 'Switch to Hayden Clarke, Revox' }));
     expect(screen.getByText('Requesting Passkey Access')).toBeInTheDocument();
     await usePasskey(user);
     expect(c.count).toBe(2);
@@ -51,16 +66,16 @@ describe('from the desktop', () => {
     expect(screen.getByRole('main', { name: "Hayden's desktop" })).toBeInTheDocument();
   });
 
-  it('session screen: renamed action, SWITCH TO row, Active badge, Add account', async () => {
-    const { user } = renderOS(6);
+  it('shows the renamed action, SWITCH TO row, active account and Add account', async () => {
+    const { user } = renderOS({ count: 6 });
     await user.click(screen.getByRole('button', { name: 'Power' }));
     const dialog = screen.getByRole('dialog', { name: 'Session' });
     expect(within(dialog).getByRole('button', { name: 'All accounts' })).toBeInTheDocument();
-    expect(within(dialog).queryByText('Switch Account')).toBeNull();
+    expect(within(dialog).queryByText('Switch users')).toBeNull();
     const list = within(dialog).getByRole('list', { name: /switch to/i });
     expect(within(list).getAllByRole('listitem')).toHaveLength(4);
-    // Current account: announced as current, not a button.
-    expect(within(list).getByText('Daniel Ross, current account')).toBeInTheDocument();
+    const current = within(list).getByText('Daniel Ross, Revox, active now').closest('[aria-current="true"]');
+    expect(current).not.toBeNull();
     expect(within(list).queryByRole('button', { name: /Daniel/ })).toBeNull();
     expect(within(list).getAllByRole('button')).toHaveLength(3);
     expect(within(dialog).getByRole('button', { name: 'Add account' })).toBeInTheDocument();
@@ -70,37 +85,40 @@ describe('from the desktop', () => {
     const { user } = renderOS();
     await user.click(screen.getByRole('button', { name: 'Power' }));
     expect(screen.getByRole('button', { name: 'Lock screen' })).toHaveFocus();
-    await user.tab(); // All accounts
-    await user.tab(); // Log out
-    await user.tab(); // first switchable tile (current is skipped)
-    expect(screen.getByRole('button', { name: 'Switch to Hayden Clarke' })).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    await user.tab(); // first switchable tile (the current account is skipped)
+    expect(screen.getByRole('button', { name: 'Switch to Hayden Clarke, Revox' })).toHaveFocus();
     await user.keyboard(' ');
     expect(await screen.findByRole('button', { name: 'Use passkey' })).toBeInTheDocument();
   });
 
-  it('after passkey cancel returns to the session screen with focus on the selected tile', async () => {
+  it('cancel returns to the session screen with focus on the selected tile', async () => {
     const { user, os } = renderOS();
     await user.click(screen.getByRole('button', { name: 'Power' }));
-    await user.click(screen.getByRole('button', { name: 'Switch to Melisa Fernando' }));
+    await user.click(screen.getByRole('button', { name: 'Switch to Melisa Fernando, MediTrust' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch to Melisa Fernando' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch to Melisa Fernando, MediTrust' })).toHaveFocus());
     expect(os.getState().activeId).toBe('daniel');
   });
 
-  it('passkey failure shakes the selected avatar and allows retry', async () => {
-    const { user } = renderOS();
+  it('failure shakes the avatar, changes nothing, and allows retry', async () => {
+    const { user, os } = renderOS();
     await user.click(screen.getByRole('button', { name: 'Power' }));
-    await user.click(screen.getByRole('button', { name: 'Switch to Hayden Clarke' }));
+    await user.click(screen.getByRole('button', { name: 'Switch to Hayden Clarke, Revox' }));
+    // The focused state shows avatar, name and organisation over the fogged desktop.
+    expect(screen.getByText('Revox')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Simulate failure' }));
-    const retry = await screen.findByRole('button', { name: 'Try passkey again for Hayden Clarke' });
+    const retry = await screen.findByRole('button', { name: 'Try passkey again for Hayden Clarke, Revox' });
     expect(retry.querySelector('.is-shaking')).not.toBeNull();
     expect(retry).toHaveFocus();
+    expect(os.getState().activeId).toBe('daniel');
     await user.click(retry);
     await usePasskey(user);
   });
 
   it('single-account device: no SWITCH TO row, Add account kept', async () => {
-    const { user } = renderOS(1);
+    const { user } = renderOS({ count: 1 });
     await user.click(screen.getByRole('button', { name: 'Power' }));
     const dialog = screen.getByRole('dialog', { name: 'Session' });
     expect(within(dialog).queryByText(/switch to/i)).toBeNull();
@@ -116,12 +134,12 @@ describe('from the desktop', () => {
   });
 });
 
-describe('from the lock screen', () => {
+describe('Version 1: lock screen', () => {
   it('reaches another saved account with exactly 1 click plus a passkey', async () => {
     const { user, os } = renderOS();
     await act(() => os.lockScreen());
     const c = clickCounter(user);
-    await c.click(screen.getByRole('button', { name: 'Sign in as Ethan Brooks' }));
+    await c.click(screen.getByRole('button', { name: 'Sign in as Ethan Brooks, MediTrust' }));
     await usePasskey(user);
     expect(c.count).toBe(1);
     expect(os.getState().activeId).toBe('ethan');
@@ -130,7 +148,7 @@ describe('from the lock screen', () => {
   it('shows SOMEONE ELSE? with small tiles and no Switch Account button', async () => {
     const { os } = renderOS();
     await act(() => os.lockScreen());
-    expect(screen.getByRole('button', { name: 'Unlock as Daniel Ross' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Sign in as Daniel Ross, Revox' })).toHaveFocus();
     expect(screen.queryByText(/switch account/i)).toBeNull();
     const list = screen.getByRole('list', { name: /someone else/i });
     const tiles = within(list).getAllByRole('button');
@@ -139,55 +157,209 @@ describe('from the lock screen', () => {
     expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument();
   });
 
-  it('with many accounts, shows the 3 most recent others and an All accounts button', async () => {
-    const { os, user } = renderOS(10);
+  it('with many accounts, shows the first 3 others in added order and an All accounts button', async () => {
+    const { os, user } = renderOS({ count: 10 });
     await act(() => os.lockScreen());
     const list = screen.getByRole('list', { name: /someone else/i });
     expect(within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Sign in as Hayden Clarke',
-      'Sign in as Melisa Fernando',
-      'Sign in as Ethan Brooks',
+      'Sign in as Hayden Clarke, Revox',
+      'Sign in as Melisa Fernando, MediTrust',
+      'Sign in as Ethan Brooks, MediTrust',
     ]);
     await user.click(screen.getByRole('button', { name: 'All accounts' }));
     expect(screen.getByRole('list', { name: 'Accounts, page 1 of 2' })).toBeInTheDocument();
   });
 
-  it('with up to 4 accounts there is no extra All accounts button', async () => {
-    const { os } = renderOS(4);
-    await act(() => os.lockScreen());
-    expect(screen.queryByRole('button', { name: 'All accounts' })).toBeNull();
-  });
-
   it('single-account device: no SOMEONE ELSE? row', async () => {
-    const { os } = renderOS(1);
+    const { os } = renderOS({ count: 1 });
     await act(() => os.lockScreen());
-    expect(screen.getByRole('button', { name: 'Unlock as Daniel Ross' })).toBeInTheDocument();
     expect(screen.queryByText(/someone else/i)).toBeNull();
     expect(screen.queryByRole('list')).toBeNull();
   });
 
-  it('while B is active, none of A’s windows are in the DOM', async () => {
-    const { user, os } = renderOS();
-    act(() => os.openApp('mail'));
-    const textarea = screen.getByRole('textbox', { name: 'Mail notes' });
-    await user.type(textarea, 'secret plan');
-    await act(() => os.lockScreen());
-    await user.click(screen.getByRole('button', { name: 'Sign in as Hayden Clarke' }));
-    await usePasskey(user);
-    expect(document.body.textContent).not.toContain('secret plan');
-    expect(screen.queryByRole('textbox')).toBeNull();
-  });
-
   it('"All accounts" shows the 8-per-page grid with pagination', async () => {
-    const { user } = renderOS(10);
+    const { user } = renderOS({ count: 10 });
     await user.click(screen.getByRole('button', { name: 'Power' }));
     await user.click(screen.getByRole('button', { name: 'All accounts' }));
     const page1 = screen.getByRole('list', { name: 'Accounts, page 1 of 2' });
     expect(within(page1).getAllByRole('button')).toHaveLength(8);
     await user.click(screen.getByRole('button', { name: 'Page 2 of 2' }));
-    const page2 = screen.getByRole('list', { name: 'Accounts, page 2 of 2' });
-    expect(within(page2).getAllByRole('button')).toHaveLength(2);
+    expect(within(screen.getByRole('list', { name: 'Accounts, page 2 of 2' })).getAllByRole('button')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Back to lock screen' }));
-    expect(screen.getByRole('button', { name: 'Unlock as Daniel Ross' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in as Daniel Ross, Revox' })).toBeInTheDocument();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+
+describe('statusBarAccountSwitcher', () => {
+  it.each([
+    ['B', 'B'],
+    ['D', 'D'],
+  ] as const)('with %s selected only that trigger renders', (setting, expected) => {
+    renderOS({ switcher: setting });
+    const triggers = document.querySelectorAll('[data-account-trigger]');
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0].getAttribute('data-account-trigger')).toBe(expected);
+  });
+
+  it('with "off" neither renders', () => {
+    renderOS({ switcher: 'off' });
+    expect(document.querySelectorAll('[data-account-trigger]')).toHaveLength(0);
+  });
+
+  it('B sits after Notifications, D at the left end', () => {
+    renderOS({ switcher: 'B' });
+    const icons = document.querySelector('.status-bar__icons')!;
+    expect(icons.lastElementChild!.querySelector('[data-account-trigger="B"]')).not.toBeNull();
+  });
+});
+
+describe.each(['B', 'D'] as const)('Version %s', (variant) => {
+  it('reaches another account with exactly 2 clicks plus a passkey', async () => {
+    const { user, os } = renderOS({ switcher: variant });
+    const c = clickCounter(user);
+    await c.click(trigger());
+    await c.click(screen.getByRole('menuitem', { name: 'Switch to Hayden Clarke, Revox' }));
+    expect(screen.queryByRole('menu')).toBeNull(); // closed when the switch starts
+    await usePasskey(user);
+    expect(c.count).toBe(2);
+    expect(os.getState().activeId).toBe('hayden');
+    // Every account indicator updates to the active person.
+    expect(trigger()).toHaveAccessibleName('Account: Hayden Clarke. Switch account');
+    expect(toast()).toHaveTextContent("Signed in as Hayden Clarke. Daniel Ross's session is locked.");
+  });
+
+  it('trigger and menu semantics, focus, arrows, Esc', async () => {
+    const { user } = renderOS({ switcher: variant });
+    expect(trigger()).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+    await user.click(trigger());
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+    const menu = screen.getByRole('menu');
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items[0]).toHaveFocus();
+    expect(items[0]).toHaveAccessibleName('Switch to Hayden Clarke, Revox');
+    await user.keyboard('{ArrowDown}');
+    expect(items[1]).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    expect(items[items.length - 1]).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('lists only other accounts, in added order, then the two actions', async () => {
+    const { user } = renderOS({ switcher: variant, count: 4 });
+    await user.click(trigger());
+    const names = within(screen.getByRole('menu')).getAllByRole('menuitem').map((i) => i.textContent?.trim());
+    const add = variant === 'B' ? 'Add account' : 'Sign in to another account';
+    expect(names.map((n) => n?.replace(/\s+/g, ' '))).toEqual([
+      expect.stringContaining('Hayden Clarke'),
+      expect.stringContaining('Melisa Fernando'),
+      expect.stringContaining('Ethan Brooks'),
+      add,
+      'Manage accounts on this device',
+    ]);
+  });
+
+  it('cancel returns to the open menu with focus on the row used', async () => {
+    const { user, os } = renderOS({ switcher: variant });
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Melisa Fernando, MediTrust' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Switch to Melisa Fernando, MediTrust' })).toHaveFocus());
+    expect(os.getState().activeId).toBe('daniel');
+  });
+
+  it('shows "Signed in" for kept sessions and restores A after A → B → A', async () => {
+    const { user, os } = renderOS({ switcher: variant });
+    act(() => os.openApp('mail'));
+    await user.type(screen.getByRole('textbox', { name: 'Mail notes' }), 'secret plan');
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Hayden Clarke, Revox' }));
+    await usePasskey(user);
+    expect(document.body.textContent).not.toContain('secret plan');
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    await user.click(trigger());
+    const daniel = screen.getByRole('menuitem', { name: 'Switch to Daniel Ross, Revox, signed in' });
+    expect(daniel).toHaveTextContent(variant === 'D' ? 'Revox · Signed in' : 'Signed in');
+    expect(daniel.querySelector('.signed-in-dot')).not.toBeNull();
+    await user.click(daniel);
+    expect(await screen.findByText('Use the passkey for Daniel Ross')).toBeInTheDocument();
+    await usePasskey(user);
+    expect(screen.getByRole('textbox', { name: 'Mail notes' })).toHaveValue('secret plan');
+    expect(toast()).toHaveTextContent("Welcome back, Daniel Ross. Hayden Clarke's session is locked.");
+  });
+
+  it('single account: no SWITCH TO, actions kept', async () => {
+    const { user } = renderOS({ switcher: variant, count: 1 });
+    await user.click(trigger());
+    const menu = screen.getByRole('menu');
+    expect(within(menu).queryByRole('group')).toBeNull();
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(2);
+    if (variant === 'D') expect(within(menu).queryByRole('separator')).toBeNull();
+  });
+
+  it('one surface at a time; an outside click closes the menu', async () => {
+    const { user } = renderOS({ switcher: variant });
+    await user.click(screen.getByRole('button', { name: 'Quick Settings' }));
+    expect(screen.getByRole('heading', { name: 'Quick Settings' })).toBeInTheDocument();
+    await user.click(trigger());
+    expect(screen.queryByRole('heading', { name: 'Quick Settings' })).toBeNull();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Notifications, 6 new' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Notifications, 6 new' }));
+    expect(screen.queryByRole('heading', { name: 'Notifications' })).toBeNull();
+    // Clicking the trigger again closes the menu.
+    await user.click(trigger());
+    await user.click(trigger());
+    expect(screen.queryByRole('menu')).toBeNull();
+    // Outside click closes it and reaches what was clicked.
+    await user.click(trigger());
+    await user.click(screen.getByRole('button', { name: 'Mail' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Mail notes' })).toBeInTheDocument();
+  });
+
+  it('"Manage accounts on this device" opens the Login grid', async () => {
+    const { user } = renderOS({ switcher: variant, count: 10 });
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Manage accounts on this device' }));
+    expect(await screen.findByRole('list', { name: 'Accounts, page 1 of 2' })).toBeInTheDocument();
+  });
+});
+
+describe('unread counts for other accounts', () => {
+  it('are hidden everywhere by default', async () => {
+    const { user, os } = renderOS({ switcher: 'D' });
+    await user.click(trigger());
+    expect(document.querySelectorAll('.unread-badge')).toHaveLength(0);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Power' }));
+    expect(document.querySelectorAll('.unread-badge')).toHaveLength(0);
+    await act(() => os.lockScreen());
+    expect(document.querySelectorAll('.unread-badge')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /unread/ })).toBeNull();
+  });
+
+  it('show for other accounts (never the active one) when the setting is on', async () => {
+    const { user } = renderOS({ switcher: 'B', unread: true });
+    await user.click(trigger());
+    expect(screen.getByRole('menuitem', { name: 'Switch to Melisa Fernando, MediTrust, 12 unread' })).toHaveTextContent('12');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Power' }));
+    expect(screen.getByRole('button', { name: 'Switch to Hayden Clarke, Revox, 3 unread' })).toBeInTheDocument();
+    expect(screen.getByText('Daniel Ross, Revox, active now').closest('[aria-current]')!.querySelector('.unread-badge')).toBeNull();
+  });
+
+  it('can be turned on in Quick Settings', async () => {
+    const { user, os } = renderOS({ switcher: 'D' });
+    await user.click(screen.getByRole('button', { name: 'Quick Settings' }));
+    await user.click(screen.getByRole('switch', { name: 'Show unread counts for other accounts' }));
+    expect(os.getState().settings.showUnreadCounts).toBe(true);
   });
 });

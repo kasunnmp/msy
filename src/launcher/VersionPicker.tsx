@@ -12,13 +12,14 @@ const accountLabel = (n: number) => (n === 1 ? '1 account (single-account device
 export function VersionPicker({ onStart }: { onStart: (hash: string) => void }) {
   const [versionId, setVersionId] = useState(DEFAULT_VERSION_ID);
   const [accounts, setAccounts] = useState<number>(DEFAULT_ACCOUNTS);
+  const [showUnreadCounts, setShowUnreadCounts] = useState(false);
   const [copied, setCopied] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => heading.current?.focus(), []);
-  useEffect(() => setCopied(false), [versionId, accounts]);
+  useEffect(() => setCopied(false), [versionId, accounts, showUnreadCounts]);
 
-  const hash = launchHash({ versionId, accounts });
+  const hash = launchHash({ versionId, accounts, showUnreadCounts });
   const link = `${location.origin}${location.pathname}${location.search}${hash}`;
   const selected = versions.find((v) => v.id === versionId)!;
 
@@ -73,6 +74,14 @@ export function VersionPicker({ onStart }: { onStart: (hash: string) => void }) 
               </label>
             ))}
           </div>
+        </fieldset>
+
+        <fieldset className="version-picker__group">
+          <legend className="section-label">Device settings</legend>
+          <label className="version-picker__check">
+            <input type="checkbox" checked={showUnreadCounts} onChange={(e) => setShowUnreadCounts(e.target.checked)} />
+            Show unread counts for other accounts
+          </label>
         </fieldset>
 
         <div className="version-picker__footer">

@@ -19,16 +19,15 @@ async function approve(passkey: SimulatedPasskeyProvider) {
 }
 
 describe('switch row', () => {
-  it('shows at most 4 tiles including the current account, by recent use', () => {
+  it('shows at most 4 tiles including the current account, in added order', () => {
     const accounts = seedAccounts(10, 1_000_000);
     const row = switchRowAccounts(accounts, 'daniel');
     expect(row.map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'ethan']);
   });
 
-  it('always includes the current account', () => {
+  it('always includes the current account, keeping the fixed order', () => {
     const accounts = seedAccounts(10, 1_000_000);
-    expect(switchRowAccounts(accounts, 'ava')[0].id).toBe('ava');
-    expect(switchRowAccounts(accounts, 'ava')).toHaveLength(4);
+    expect(switchRowAccounts(accounts, 'ava').map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'ava']);
   });
 });
 
@@ -171,10 +170,53 @@ describe('switching accounts', () => {
     expect(os.getState().windows.map((w) => w.appId)).toEqual(['workspace']);
   });
 
-  it('updates most-recent use after switching', async () => {
+  it('keeps the fixed added order after switching', async () => {
     const { os, passkey } = setup(6);
     os.selectAccount('benjamin', { kind: 'session' });
     await approve(passkey);
-    expect(switchRowAccounts(os.getState().accounts, 'benjamin').map((a) => a.id)).toEqual(['benjamin', 'daniel', 'hayden', 'melisa']);
+    expect(switchRowAccounts(os.getState().accounts, 'benjamin').map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'benjamin']);
+  });
+
+  it('marks the previous person as signed in and shows the toast', async () => {
+    const { os, passkey } = setup();
+    os.selectAccount('hayden', { kind: 'session' });
+    await approve(passkey);
+    expect(os.getState().keptIds).toEqual(['daniel']);
+    expect(os.getState().toast?.message).toBe("Signed in as Hayden Clarke. Daniel Ross's session is locked.");
+
+    os.selectAccount('daniel', { kind: 'status-bar' });
+    await approve(passkey);
+    expect(os.getState().keptIds).toEqual(['hayden']);
+    expect(os.getState().toast?.message).toBe("Welcome back, Daniel Ross. Hayden Clarke's session is locked.");
+  });
+
+  it('unlocking your own session says welcome back only', async () => {
+    const { os, passkey } = setup();
+    await os.lockScreen();
+    os.selectAccount('daniel', { kind: 'lock', mode: 'default' });
+    await approve(passkey);
+    expect(os.getState().toast?.message).toBe('Welcome back, Daniel Ross.');
+  });
+
+  it('cancel from the Status Bar reopens the account menu with focus on the row', async () => {
+    const { os, passkey } = setup();
+    os.toggleSurface('account-menu');
+    os.selectAccount('melisa', { kind: 'status-bar' });
+    expect(os.getState().surface).toBeNull(); // the menu closes when a switch starts
+    await flush();
+    passkey.pending!.cancel();
+    await flush();
+    expect(os.getState()).toMatchObject({ view: { kind: 'desktop' }, surface: 'account-menu', focusReturn: 'melisa', activeId: 'daniel' });
+  });
+
+  it('only one Status Bar surface is open at a time', () => {
+    const { os } = setup();
+    os.toggleSurface('quick-settings');
+    os.toggleSurface('account-menu');
+    expect(os.getState().surface).toBe('account-menu');
+    os.toggleSurface('notifications');
+    expect(os.getState().surface).toBe('notifications');
+    os.toggleSurface('notifications');
+    expect(os.getState().surface).toBeNull();
   });
 });

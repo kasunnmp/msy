@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LaunchConfig } from '../launch';
-import { renderV1 } from './v1';
+import type { StatusBarAccountSwitcher } from '../os/types';
+import { renderOS } from './render';
 
 export interface TestVersion {
   id: string;
@@ -8,23 +9,41 @@ export interface TestVersion {
   summary: string;
   /** What the participant should be able to do, shown to the facilitator. */
   tasks: string[];
-  render: (config: LaunchConfig) => ReactNode;
+  /** The statusBarAccountSwitcher setting. Version 1 is always on. */
+  statusBarAccountSwitcher: StatusBarAccountSwitcher;
 }
+
+const V1_TASKS = ['Power → person → passkey (2 clicks)', 'Lock screen: person → passkey (1 click)'];
 
 /** Versions available for user testing. Add new versions here. */
 export const versions: TestVersion[] = [
   {
+    id: 'd',
+    name: 'Version D',
+    summary: 'Account switcher at the left end of the Status Bar, plus Version 1.',
+    tasks: ['Current person → person → passkey (2 clicks)', ...V1_TASKS],
+    statusBarAccountSwitcher: 'D',
+  },
+  {
+    id: 'b',
+    name: 'Version B',
+    summary: 'Account menu at the right end of the Status Bar, plus Version 1.',
+    tasks: ['Avatar → person → passkey (2 clicks)', ...V1_TASKS],
+    statusBarAccountSwitcher: 'B',
+  },
+  {
     id: 'v1',
-    name: 'Version 1',
-    summary: 'Accounts on the Power screen and the lock screen.',
-    tasks: [
-      'Desktop: Power, then a person, then passkey (2 clicks)',
-      'Lock screen: a person, then passkey (1 click)',
-    ],
-    render: renderV1,
+    name: 'Version 1 only',
+    summary: 'Accounts on the Power screen and the lock screen. No Status Bar switcher.',
+    tasks: V1_TASKS,
+    statusBarAccountSwitcher: 'off',
   },
 ];
 
-export const DEFAULT_VERSION_ID = 'v1';
+/** statusBarAccountSwitcher defaults to "D". */
+export const DEFAULT_VERSION_ID = 'd';
 
 export const findVersion = (id: string) => versions.find((v) => v.id === id);
+
+export const renderVersion = (version: TestVersion, config: LaunchConfig): ReactNode =>
+  renderOS(config, version.statusBarAccountSwitcher);

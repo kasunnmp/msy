@@ -4,10 +4,11 @@ import { Fog, Wallpaper } from '../components/Backdrop';
 import { AddAccountButton, BackIconButton, TertiaryButton } from '../components/Buttons';
 import { LockFooter } from '../components/LockFooter';
 import { formatDayMonth, formatTime, useNow } from '../components/useNow';
-import { byRecentUse, LOCK_ROW_LIMIT } from '../os/accounts';
+import { byAddedOrder, LOCK_ROW_LIMIT } from '../os/accounts';
+import { signInAsLabel } from '../os/labels';
+import type { OSState } from '../os/controller';
 import { useOS } from '../os/context';
 import type { Account, LockMode } from '../os/types';
-import { fullName } from '../os/types';
 import { useInitialFocus } from './useInitialFocus';
 
 export const GRID_PAGE_SIZE = 8;
@@ -24,6 +25,13 @@ function Clock() {
   );
 }
 
+/** Signed-in and unread status for another account, as shown on Login. */
+function statusFor(state: OSState, account: Account) {
+  const signedIn = state.keptIds.includes(account.id);
+  const unread = state.settings.showUnreadCounts ? account.unread || undefined : undefined;
+  return { signedIn, unread, actionLabel: signInAsLabel(account, { signedIn, unread }) };
+}
+
 export function LockScreen({ mode, page }: { mode: LockMode; page: number }) {
   const [state] = useOS();
   const locked = state.accounts.find((a) => a.id === state.lockedId);
@@ -32,7 +40,7 @@ export function LockScreen({ mode, page }: { mode: LockMode; page: number }) {
 
   return (
     <main className="screen lock-screen" aria-label="Lock screen">
-      <Wallpaper />
+      <Wallpaper account={locked} />
       <Fog />
       <Clock />
       {effectiveMode === 'default' && locked ? <DefaultLock locked={locked} /> : <AccountGrid page={page} lockedId={state.lockedId} />}
@@ -46,7 +54,7 @@ function DefaultLock({ locked }: { locked: Account }) {
   const [state, os] = useOS();
   const lockedRef = useRef<HTMLDivElement>(null);
   useInitialFocus(lockedRef);
-  const others = byRecentUse(state.accounts).filter((a) => a.id !== locked.id);
+  const others = byAddedOrder(state.accounts).filter((a) => a.id !== locked.id);
   const shown = others.slice(0, LOCK_ROW_LIMIT);
   const origin = { kind: 'lock', mode: 'default' } as const;
 
@@ -56,7 +64,7 @@ function DefaultLock({ locked }: { locked: Account }) {
         <AccountTile
           account={locked}
           showOrganisation={false}
-          actionLabel={`Unlock as ${fullName(locked)}`}
+          actionLabel={signInAsLabel(locked)}
           onSelect={() => os.selectAccount(locked.id, origin)}
         />
       </div>
@@ -72,7 +80,7 @@ function DefaultLock({ locked }: { locked: Account }) {
                 <AccountTile
                   account={account}
                   size="sm"
-                  actionLabel={`Sign in as ${fullName(account)}`}
+                  {...statusFor(state, account)}
                   onSelect={() => os.selectAccount(account.id, origin)}
                 />
               </li>
@@ -98,7 +106,7 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
   const fallback = useRef<HTMLDivElement>(null);
   useInitialFocus(fallback);
 
-  const accounts = byRecentUse(state.accounts);
+  const accounts = byAddedOrder(state.accounts);
   const pages: Account[][] = [];
   for (let i = 0; i < accounts.length; i += GRID_PAGE_SIZE) pages.push(accounts.slice(i, i + GRID_PAGE_SIZE));
   const pageCount = Math.max(1, pages.length);
@@ -169,7 +177,7 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
                 <li key={account.id}>
                   <AccountTile
                     account={account}
-                    actionLabel={`Sign in as ${fullName(account)}`}
+                    {...statusFor(state, account)}
                     onSelect={() => os.selectAccount(account.id, origin)}
                   />
                 </li>

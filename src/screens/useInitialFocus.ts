@@ -9,7 +9,7 @@ export function useInitialFocus(fallback: RefObject<HTMLElement>, deps: unknown[
   const [state, os] = useOS();
   useEffect(() => {
     const id = state.focusReturn;
-    const tile = id ? document.querySelector<HTMLElement>(`button[data-account-tile="${CSS.escape(id)}"]`) : null;
+    const tile = id ? document.querySelector<HTMLElement>(`[data-account-control="${CSS.escape(id)}"]:is(button, [role=menuitem])`) : null;
     const container = fallback.current;
     const firstButton = container && !container.matches('button') ? container.querySelector<HTMLElement>('button') : null;
     (tile ?? firstButton ?? container)?.focus();

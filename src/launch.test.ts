@@ -6,20 +6,22 @@ describe('launch config', () => {
   });
 
   it('round-trips hashes', () => {
-    for (const accounts of [10, 4, 1]) {
-      const config = { versionId: 'v1', accounts };
-      expect(parseLaunch(launchHash(config), '')).toEqual(config);
-    }
-    expect(launchHash({ versionId: 'v1', accounts: 1 })).toBe('#v1-1-account');
-    expect(launchHash({ versionId: 'v2', accounts: 10 })).toBe('#v2');
+    for (const versionId of ['d', 'b', 'v1'])
+      for (const accounts of [10, 4, 1])
+        for (const showUnreadCounts of [false, true]) {
+          const config = { versionId, accounts, showUnreadCounts };
+          expect(parseLaunch(launchHash(config), '')).toEqual(config);
+        }
+    expect(launchHash({ versionId: 'd', accounts: 10, showUnreadCounts: false })).toBe('#d');
+    expect(launchHash({ versionId: 'b', accounts: 1, showUnreadCounts: true })).toBe('#b-1-account-unread');
   });
 
   it('keeps the earlier preview links working', () => {
-    expect(parseLaunch('#single-account', '')).toEqual({ versionId: 'v1', accounts: 1 });
-    expect(parseLaunch('#four-accounts', '')).toEqual({ versionId: 'v1', accounts: 4 });
+    expect(parseLaunch('#single-account', '')).toEqual({ versionId: 'v1', accounts: 1, showUnreadCounts: false });
+    expect(parseLaunch('#v1-4-accounts', '')).toEqual({ versionId: 'v1', accounts: 4, showUnreadCounts: false });
   });
 
   it('reads the query form', () => {
-    expect(parseLaunch('', '?version=v1&accounts=4')).toEqual({ versionId: 'v1', accounts: 4 });
+    expect(parseLaunch('', '?version=b&accounts=4&unread=1')).toEqual({ versionId: 'b', accounts: 4, showUnreadCounts: true });
   });
 });

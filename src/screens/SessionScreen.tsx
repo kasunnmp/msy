@@ -5,7 +5,7 @@ import { AddAccountButton } from '../components/Buttons';
 import { switchRowAccounts } from '../os/accounts';
 import { assets } from '../os/assets';
 import { useOS } from '../os/context';
-import { fullName } from '../os/types';
+import { switchToLabel } from '../os/labels';
 import { useInitialFocus } from './useInitialFocus';
 
 function ActionButton({ icon, label, onClick, buttonRef }: { icon: string; label: string; onClick: () => void; buttonRef?: React.Ref<HTMLButtonElement> }) {
@@ -27,6 +27,7 @@ export function SessionScreen() {
 
   const row = switchRowAccounts(state.accounts, state.activeId);
   const showRow = state.accounts.length > 1;
+  const unread = (id: string) => (state.settings.showUnreadCounts && id !== state.activeId ? os.account(id)?.unread || undefined : undefined);
 
   return (
     <div
@@ -43,7 +44,7 @@ export function SessionScreen() {
         }
       }}
     >
-      <Wallpaper variant="base" />
+      <Wallpaper variant="base" account={os.account(state.activeId)} />
       <div className="session-screen__blur" aria-hidden="true">
         <div className="fog__dodge" />
         <div className="fog__blur" />
@@ -70,7 +71,9 @@ export function SessionScreen() {
                       <AccountTile
                         account={account}
                         current={current}
-                        actionLabel={current ? undefined : `Switch to ${fullName(account)}`}
+                        signedIn={state.keptIds.includes(account.id)}
+                        unread={unread(account.id)}
+                        actionLabel={current ? undefined : switchToLabel(account, { signedIn: state.keptIds.includes(account.id), unread: unread(account.id) })}
                         onSelect={current ? undefined : () => os.selectAccount(account.id, { kind: 'session' })}
                       />
                     </li>

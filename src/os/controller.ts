@@ -1,6 +1,17 @@
-import { byRecentUse } from './accounts';
 import { redeemProof, type PasskeyProvider, type SignInProof } from './passkey';
-import type { Account, AppId, AppWindow, LockMode, Origin, View } from './types';
+import {
+  DEFAULT_SETTINGS,
+  fullName,
+  type Account,
+  type AppId,
+  type AppWindow,
+  type DeviceSettings,
+  type LockMode,
+  type Origin,
+  type Surface,
+  type Toast,
+  type View,
+} from './types';
 import { SessionVault } from './vault';
 
 export interface OSState {
@@ -12,14 +23,21 @@ export interface OSState {
   /** Windows of the active session only. Locked sessions live in the vault. */
   windows: AppWindow[];
   view: View;
-  /** Account tile to focus once the screen we return to has rendered. */
+  /** Account control to focus once the screen we return to has rendered. */
   focusReturn: string | null;
+  /** Accounts with a kept (locked) session: shown as "Signed in". */
+  keptIds: string[];
+  /** The open Status Bar surface, if any. Only one at a time. */
+  surface: Surface | null;
+  settings: DeviceSettings;
+  toast: Toast | null;
 }
 
 export interface ControllerOptions {
   accounts: Account[];
   activeId: string;
   passkey: PasskeyProvider;
+  settings?: Partial<DeviceSettings>;
   vault?: SessionVault;
   /** Minimum time the Login loading state stays on screen. */
   loadingMs?: number;
@@ -46,6 +64,7 @@ export class OSController {
   private readonly now: () => number;
   private passkeyAbort: AbortController | null = null;
   private nextWindowId = 1;
+  private nextToastId = 1;
 
   constructor(options: ControllerOptions) {
     this.passkey = options.passkey;
@@ -59,6 +78,10 @@ export class OSController {
       windows: [],
       view: { kind: 'desktop' },
       focusReturn: null,
+      keptIds: [],
+      surface: null,
+      settings: { ...DEFAULT_SETTINGS, ...options.settings },
+      toast: null,
     };
   }
 
@@ -84,11 +107,36 @@ export class OSController {
     if (this.state.focusReturn) this.set({ focusReturn: null });
   }
 
+  /* ---------------- settings, Status Bar surfaces, toast ---------------- */
+
+  setShowUnreadCounts(showUnreadCounts: boolean) {
+    this.set({ settings: { ...this.state.settings, showUnreadCounts } });
+  }
+
+  /** Opens a surface, closing whichever one was open. Same surface again closes it. */
+  toggleSurface(surface: Surface) {
+    if (this.state.view.kind !== 'desktop') return;
+    if (surface === 'account-menu' && this.state.settings.statusBarAccountSwitcher === 'off') return;
+    this.set({ surface: this.state.surface === surface ? null : surface });
+  }
+
+  closeSurface() {
+    if (this.state.surface) this.set({ surface: null });
+  }
+
+  dismissToast(id: number) {
+    if (this.state.toast?.id === id) this.set({ toast: null });
+  }
+
+  private showToast(message: string) {
+    this.set({ toast: { id: this.nextToastId++, message } });
+  }
+
   /* ---------------- session action screen ---------------- */
 
   openSessionScreen() {
     if (this.state.view.kind !== 'desktop' || !this.state.activeId) return;
-    this.set({ view: { kind: 'session' } });
+    this.set({ view: { kind: 'session' }, surface: null });
   }
 
   dismissSessionScreen() {
@@ -108,19 +156,32 @@ export class OSController {
     this.set({ view: { kind: 'lock', mode: 'all', page: 0 } });
   }
 
+  /** "Manage accounts on this device": the Login account grid. */
+  async manageAccounts() {
+    await this.showAllAccounts();
+  }
+
   /** "Log out": end the current session (nothing is kept) and show the account grid. */
   logOut() {
     const { activeId } = this.state;
     if (activeId) this.vault.discard(activeId);
-    this.set({ activeId: null, lockedId: null, windows: [], view: { kind: 'lock', mode: 'all', page: 0 } });
+    this.set({
+      activeId: null,
+      lockedId: null,
+      windows: [],
+      surface: null,
+      keptIds: this.state.keptIds.filter((id) => id !== activeId),
+      view: { kind: 'lock', mode: 'all', page: 0 },
+    });
   }
 
   private async lockActive() {
     const { activeId, windows } = this.state;
     if (!activeId) return;
     // Drop the plaintext from UI state first so nothing of it renders while sealing.
-    this.set({ activeId: null, lockedId: activeId, windows: [] });
+    this.set({ activeId: null, lockedId: activeId, windows: [], surface: null, toast: null });
     await this.vault.seal(activeId, { windows });
+    this.set({ keptIds: [...this.state.keptIds.filter((id) => id !== activeId), activeId] });
   }
 
   /* ---------------- lock screen ---------------- */
@@ -139,7 +200,7 @@ export class OSController {
   /* ---------------- add account (existing Login flow) ---------------- */
 
   openAddAccount(origin: Origin) {
-    this.set({ view: { kind: 'add-account', origin } });
+    this.set({ view: { kind: 'add-account', origin }, surface: null });
   }
 
   closeAddAccount() {
@@ -158,7 +219,8 @@ export class OSController {
     const { activeId } = this.state;
     if (accountId === activeId) return; // The current account is not an action.
     if (!this.account(accountId)) return;
-    this.set({ view: { kind: 'passkey', accountId, origin, phase: 'prompt', attempt: 1 }, focusReturn: null });
+    // Close the menu, dropdown or screen that started the switch.
+    this.set({ view: { kind: 'passkey', accountId, origin, phase: 'prompt', attempt: 1 }, focusReturn: null, surface: null });
     void this.runPasskey();
   }
 
@@ -202,11 +264,13 @@ export class OSController {
   }
 
   private returnFrom(origin: Origin, accountId: string) {
-    this.set({ view: this.viewFor(origin), focusReturn: accountId });
+    const reopenMenu = origin.kind === 'status-bar' && this.state.activeId;
+    this.set({ view: this.viewFor(origin), focusReturn: accountId, surface: reopenMenu ? 'account-menu' : null });
   }
 
   private viewFor(origin: Origin): View {
     if (origin.kind === 'session' && this.state.activeId) return { kind: 'session' };
+    if (origin.kind === 'status-bar' && this.state.activeId) return { kind: 'desktop' };
     if (origin.kind === 'lock') return { kind: 'lock', mode: origin.mode, page: origin.page ?? 0 };
     return { kind: 'lock', mode: 'default', page: 0 };
   }
@@ -222,6 +286,8 @@ export class OSController {
       return;
     }
 
+    const previousId = this.state.activeId ?? this.state.lockedId;
+
     // 1. Lock the previous user's session (kept, but sealed).
     if (this.state.activeId && this.state.activeId !== accountId) await this.lockActive();
 
@@ -230,7 +296,8 @@ export class OSController {
     const started = this.now();
 
     // 3. Restore the kept session, or start a fresh one.
-    const snapshot = this.vault.has(accountId) ? await this.vault.open(accountId, proof) : { windows: [] };
+    const restored = this.vault.has(accountId);
+    const snapshot = restored ? await this.vault.open(accountId, proof) : { windows: [] };
     const remaining = this.loadingMs - (this.now() - started);
     if (remaining > 0) await wait(remaining);
 
@@ -243,14 +310,15 @@ export class OSController {
       windows: snapshot.windows,
       view: { kind: 'desktop' },
       focusReturn: null,
+      surface: null,
+      keptIds: this.state.keptIds.filter((id) => id !== accountId),
     });
-  }
 
-  /** Users with a session that is kept locked in the background. */
-  keptSessions(): string[] {
-    return byRecentUse(this.state.accounts)
-      .map((a) => a.id)
-      .filter((id) => this.vault.has(id));
+    // 4. Tell the person what happened.
+    const name = fullName(this.account(accountId)!);
+    const first = restored ? `Welcome back, ${name}.` : `Signed in as ${name}.`;
+    const previous = previousId && previousId !== accountId && this.vault.has(previousId) ? this.account(previousId) : undefined;
+    this.showToast(previous ? `${first} ${fullName(previous)}'s session is locked.` : first);
   }
 
   /* ---------------- desktop windows ---------------- */

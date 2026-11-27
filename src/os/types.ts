@@ -16,8 +16,14 @@ export interface Account {
   lastName: string;
   organisation: Organisation;
   avatarLayers: AvatarLayer[];
+  /** Epoch ms when the account was added to this device. Lists use this order. */
+  addedAt: number;
   /** Epoch ms of the last successful sign-in on this device. */
   lastUsedAt: number;
+  /** Unread notifications waiting in this account. */
+  unread: number;
+  /** CSS filter giving this person their own take on the wallpaper. */
+  wallpaperFilter?: string;
   /**
    * WebAuthn credential IDs (base64url) registered for this account on this
    * device. Used as `allowCredentials` so the platform prompt only offers this
@@ -49,7 +55,31 @@ export interface SessionSnapshot {
 /** Where a passkey request was started from, so cancel can return there. */
 export type Origin =
   | { kind: 'session' }
-  | { kind: 'lock'; mode: LockMode; page?: number };
+  | { kind: 'lock'; mode: LockMode; page?: number }
+  /** Version B or D: the account menu / dropdown in the Status Bar. */
+  | { kind: 'status-bar' };
+
+/** Which Status Bar account switcher is shown. B and D are alternatives. */
+export type StatusBarAccountSwitcher = 'B' | 'D' | 'off';
+
+export interface DeviceSettings {
+  statusBarAccountSwitcher: StatusBarAccountSwitcher;
+  /** "Show unread counts for other accounts". Default off. */
+  showUnreadCounts: boolean;
+}
+
+export const DEFAULT_SETTINGS: DeviceSettings = {
+  statusBarAccountSwitcher: 'D',
+  showUnreadCounts: false,
+};
+
+/** Status Bar surfaces. Only one is open at a time. */
+export type Surface = 'quick-settings' | 'action-hub' | 'notifications' | 'account-menu';
+
+export interface Toast {
+  id: number;
+  message: string;
+}
 
 export type LockMode = 'default' | 'all';
 
