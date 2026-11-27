@@ -13,13 +13,27 @@ npm install
 npm run dev
 ```
 
-Useful URL parameters:
+### Version picker (user testing)
+
+Opening the app with nothing after `#` shows a facilitator screen. On it you
+choose the version to test (Version 1 is the default) and how many accounts are
+saved on the device. **Start** opens that version full screen. **Copy participant
+link** gives a link that opens straight into it.
+
+| Link | Opens |
+| --- | --- |
+| `#v1` | Version 1, 10 accounts |
+| `#v1-4-accounts` | Version 1, 4 accounts |
+| `#v1-1-account` | Version 1, single-account device |
+
+To add a version, write its `render` function (see `src/versions/v1.tsx`) and
+add an entry to `versions` in `src/versions/index.ts`.
+
+Useful URL parameters (local dev):
 
 | Parameter | Effect |
 | --- | --- |
-| `?accounts=1` | Single-account device (no account rows) |
-| `?accounts=4` | Any number of saved accounts, 1–10 (default 10) |
-| `#single-account`, `#four-accounts` | Same as `?accounts=1` / `?accounts=4`, for hosted previews |
+| `?version=v1&accounts=4` | Same as `#v1-4-accounts` |
 | `?passkey=webauthn` | Use the real platform prompt instead of the simulated one (needs an auth server, see below) |
 
 ```bash

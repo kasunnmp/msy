@@ -1193,3 +1193,179 @@ button.account-tile:hover {
   margin: 0;
   color: var(--alpha-black-7);
 }
+
+/* ---------------- Version picker (user testing) ---------------- */
+
+.version-picker {
+  overflow-y: auto;
+}
+
+.version-picker__panel {
+  position: relative;
+  width: min(560px, calc(100% - 32px));
+  margin: clamp(24px, 8vh, 96px) auto;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 32px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+}
+
+.version-picker__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.version-picker__header h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.3px;
+  color: var(--alpha-black-10);
+}
+
+.version-picker__intro,
+.version-picker__note {
+  margin: 0;
+  font-size: 15px;
+  color: var(--alpha-black-7);
+}
+
+.version-picker__note {
+  font-size: 13px;
+}
+
+.version-picker__group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.version-picker__group legend {
+  padding: 0;
+  margin-bottom: 12px;
+}
+
+.version-picker__options {
+  display: grid;
+  gap: 10px;
+}
+
+.version-card,
+.chip {
+  position: relative;
+  cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.version-card input,
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.version-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: var(--shadow-xs);
+}
+
+.version-card:hover,
+.chip:hover {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.version-card.is-selected,
+.chip.is-selected {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--base-foreground);
+}
+
+.version-card:has(input:focus-visible),
+.chip:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+.version-card__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.version-card__default {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--bg-button-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.version-card__summary {
+  font-size: 14px;
+  color: var(--alpha-black-8);
+}
+
+.version-card__tasks {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--alpha-black-7);
+}
+
+.version-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  padding: 10px 14px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: var(--shadow-xs);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.version-picker__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-primary {
+  padding: 14px 20px;
+  border-radius: 99px;
+  background: var(--base-foreground);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.btn-primary:hover {
+  background: #000;
+}
+
+/* Programmatic focus targets (headings, containers) don't need a ring. */
+[tabindex='-1']:focus-visible {
+  box-shadow: none;
+}
