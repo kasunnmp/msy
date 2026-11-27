@@ -8,7 +8,7 @@ describe('version picker', () => {
     render(<VersionPicker onStart={onStart} />);
     expect(screen.getByRole('radio', { name: /Version C/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Show unread counts for other accounts' })).not.toBeChecked();
-    await userEvent.click(screen.getByRole('button', { name: 'Start Version C' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(onStart).toHaveBeenCalledWith('#c');
   });
 
@@ -18,7 +18,7 @@ describe('version picker', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Version B/ }));
     await userEvent.click(screen.getByRole('radio', { name: /single-account/ }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Show unread counts for other accounts' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start Version B' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(onStart).toHaveBeenCalledWith('#b-1-account-unread');
   });
 });

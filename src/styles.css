@@ -1216,32 +1216,6 @@ button.account-tile:hover {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
 }
 
-.version-picker__header {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.version-picker__header h1 {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.3px;
-  color: var(--alpha-black-10);
-}
-
-.version-picker__intro,
-.version-picker__note {
-  margin: 0;
-  font-size: 15px;
-  color: var(--alpha-black-7);
-}
-
-.version-picker__note {
-  font-size: 13px;
-}
-
 .version-picker__group {
   margin: 0;
   padding: 0;
@@ -1321,14 +1295,6 @@ button.account-tile:hover {
 .version-card__summary {
   font-size: 14px;
   color: var(--alpha-black-8);
-}
-
-.version-card__tasks {
-  margin: 2px 0 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--alpha-black-7);
 }
 
 .version-picker__chips {
@@ -1977,4 +1943,76 @@ button.account-tile:hover {
 
 .btn-danger:hover {
   background: #b91c1c;
+}
+
+/* Version picker: minimal layout */
+.version-picker__panel {
+  width: min(420px, calc(100% - 32px));
+  gap: 20px;
+  padding: 28px;
+}
+
+.version-picker__panel h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.version-picker__options {
+  gap: 8px;
+}
+
+.version-card {
+  gap: 2px;
+  padding: 12px 16px;
+}
+
+.version-card__name {
+  font-size: 15px;
+}
+
+.version-card__summary {
+  font-size: 13px;
+  color: var(--alpha-black-6);
+}
+
+.version-picker__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.version-picker__group--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.version-picker__group--inline legend {
+  float: left;
+  margin: 0;
+}
+
+.version-picker__label {
+  min-width: 72px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--alpha-black-8);
+}
+
+.version-picker__chips .chip {
+  min-width: 44px;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.version-picker__footer {
+  align-items: center;
+}
+
+.version-picker__footer .version-picker__hash {
+  margin-left: auto;
+  color: var(--alpha-black-6);
+  background: none;
 }

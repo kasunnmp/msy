@@ -38,7 +38,7 @@ choose:
 - how many accounts are saved on the device;
 - whether "Show unread counts for other accounts" is on (default off).
 
-**Start** opens that setup full screen. **Copy participant link** gives a link
+**Start** opens that setup full screen. **Copy link** gives a participant link
 that opens straight into it.
 
 | Link ending | Opens |
