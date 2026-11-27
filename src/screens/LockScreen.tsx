@@ -102,14 +102,12 @@ function DefaultLock({ locked, fromGrid }: { locked: Account; fromGrid: boolean 
               </li>
             ))}
           </ul>
-          <div className="someone-else__actions">
-            {others.length > shown.length && (
-              <TertiaryButton onClick={() => os.setLockMode('all')}>
-                All accounts
-              </TertiaryButton>
-            )}
-            <AddAccountButton onClick={() => os.openAddAccount(origin)} />
-          </div>
+          {/* No "Add account" here (review): it stays in the account grid. */}
+          {others.length > shown.length && (
+            <div className="someone-else__actions">
+              <TertiaryButton onClick={() => os.setLockMode('all')}>All accounts</TertiaryButton>
+            </div>
+          )}
         </section>
       )}
     </>

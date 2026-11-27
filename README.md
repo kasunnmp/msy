@@ -117,9 +117,9 @@ until (1) is connected.
   the "SOMEONE ELSE?" row and the Power screen row.
 - **Lock screen with many accounts:** "SOMEONE ELSE?" shows the first 3
   other accounts in added order, mirroring the 4-tile limit on the session
-  screen. With more accounts, an "All accounts" tertiary button appears next
-  to "Add account" and opens the account grid, so every account stays
-  reachable.
+  screen. With more accounts, an "All accounts" tertiary button appears below
+  and opens the account grid, so every account stays reachable. Per review,
+  there is no "Add account" here; it stays in the account grid.
 - **Single-account lock screen:** the whole block under the locked person is
   hidden, including "Add account", to match the current single-user lock
   screen.

@@ -160,7 +160,9 @@ describe('Version 1: lock screen', () => {
     const tiles = within(list).getAllByRole('button');
     expect(tiles).toHaveLength(3);
     tiles.forEach((t) => expect(t).toHaveClass('account-tile--sm'));
-    expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument();
+    // No Add account and, with 4 accounts, no All accounts either.
+    expect(screen.queryByRole('button', { name: 'Add account' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'All accounts' })).toBeNull();
   });
 
   it('with many accounts, shows the first 3 others in added order and an All accounts button', async () => {
