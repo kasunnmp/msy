@@ -179,7 +179,16 @@ export class OSController {
     const { activeId, windows } = this.state;
     if (!activeId) return;
     // Drop the plaintext from UI state first so nothing of it renders while sealing.
-    this.set({ activeId: null, lockedId: activeId, windows: [], surface: null, toast: null });
+    // Locking counts as use: the person was active until now, so lists show them first.
+    const now = this.now();
+    this.set({
+      accounts: this.state.accounts.map((a) => (a.id === activeId ? { ...a, lastUsedAt: now } : a)),
+      activeId: null,
+      lockedId: activeId,
+      windows: [],
+      surface: null,
+      toast: null,
+    });
     await this.vault.seal(activeId, { windows });
     this.set({ keptIds: [...this.state.keptIds.filter((id) => id !== activeId), activeId] });
   }
@@ -302,7 +311,8 @@ export class OSController {
     if (remaining > 0) await wait(remaining);
 
     this.nextWindowId = Math.max(this.nextWindowId, ...snapshot.windows.map((w) => Number(w.id.split('-').pop()) + 1 || 1));
-    const now = this.now();
+    // Strictly the newest use, even if the previous person was locked this same millisecond.
+    const now = Math.max(this.now(), ...this.state.accounts.map((a) => a.lastUsedAt + 1));
     this.set({
       accounts: this.state.accounts.map((a) => (a.id === accountId ? { ...a, lastUsedAt: now } : a)),
       activeId: accountId,

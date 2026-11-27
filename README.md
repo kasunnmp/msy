@@ -122,8 +122,13 @@ until (1) is connected.
   account grid, and "Back" returns here. Set per version with
   `lockScreenOtherAccounts: "row" | "switch-button"`. Version A keeps
   the "SOMEONE ELSE?" row and the Power screen row.
-- **Lock screen with many accounts:** "SOMEONE ELSE?" shows the first 3
-  other accounts in added order, mirroring the 4-tile limit on the session
+- **Account order (all lists):** per review, every list shows the most
+  recently used account first: the Power screen row, "SOMEONE ELSE?", the
+  account grid, and the B and C menus. This replaces the spec's fixed order by
+  date added. A person counts as used until their session is locked, so after
+  switching away from them they are at the top of the list.
+- **Lock screen with many accounts:** "SOMEONE ELSE?" shows the 3 most
+  recently used other accounts, mirroring the 4-tile limit on the session
   screen. With more accounts, an "All accounts" tertiary button appears below
   and opens the account grid, so every account stays reachable. Per review,
   there is no "Add account" here; it stays in the account grid.

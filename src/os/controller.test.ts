@@ -1,4 +1,4 @@
-import { seedAccounts, switchRowAccounts } from './accounts';
+import { byRecentUse, seedAccounts, switchRowAccounts } from './accounts';
 import { OSController } from './controller';
 import { SimulatedPasskeyProvider, type PasskeyProvider, type PasskeyResult } from './passkey';
 import { SessionVault } from './vault';
@@ -19,13 +19,13 @@ async function approve(passkey: SimulatedPasskeyProvider) {
 }
 
 describe('switch row', () => {
-  it('shows at most 4 tiles including the current account, in added order', () => {
+  it('shows at most 4 tiles including the current account, most recent first', () => {
     const accounts = seedAccounts(10, 1_000_000);
     const row = switchRowAccounts(accounts, 'daniel');
     expect(row.map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'ethan']);
   });
 
-  it('always includes the current account, keeping the fixed order', () => {
+  it('always includes the current account', () => {
     const accounts = seedAccounts(10, 1_000_000);
     expect(switchRowAccounts(accounts, 'ava').map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'ava']);
   });
@@ -170,11 +170,16 @@ describe('switching accounts', () => {
     expect(os.getState().windows.map((w) => w.appId)).toEqual(['workspace']);
   });
 
-  it('keeps the fixed added order after switching', async () => {
+  it('lists the most recently used account first after switching', async () => {
     const { os, passkey } = setup(6);
     os.selectAccount('benjamin', { kind: 'session' });
     await approve(passkey);
-    expect(switchRowAccounts(os.getState().accounts, 'benjamin').map((a) => a.id)).toEqual(['daniel', 'hayden', 'melisa', 'benjamin']);
+    // Benjamin is active; Daniel was used until just now; then the rest by last use.
+    expect(switchRowAccounts(os.getState().accounts, 'benjamin').map((a) => a.id)).toEqual(['benjamin', 'daniel', 'hayden', 'melisa']);
+
+    os.selectAccount('ethan', { kind: 'status-bar' });
+    await approve(passkey);
+    expect(byRecentUse(os.getState().accounts).map((a) => a.id)).toEqual(['ethan', 'benjamin', 'daniel', 'hayden', 'melisa', 'shermila']);
   });
 
   it('marks the previous person as signed in and shows the toast', async () => {

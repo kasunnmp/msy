@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef } from 'react';
-import { byAddedOrder } from '../os/accounts';
+import { byRecentUse } from '../os/accounts';
 import { assets } from '../os/assets';
 import type { OSController, OSState } from '../os/controller';
 import { switchToLabel, triggerLabel } from '../os/labels';
@@ -101,7 +101,7 @@ function AccountRow({ account, variant, signedIn, unread, onSelect }: { account:
 export function AccountMenu({ variant, state, os, anchorRef }: MenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const current = os.account(state.activeId)!;
-  const others = byAddedOrder(state.accounts).filter((a) => a.id !== current.id);
+  const others = byRecentUse(state.accounts).filter((a) => a.id !== current.id);
 
   // Focus the row we came back to (after a passkey cancel), else the first item.
   useEffect(() => {

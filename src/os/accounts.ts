@@ -37,25 +37,28 @@ export function seedAccounts(count = 10, now = Date.now()): Account[] {
   }));
 }
 
-/** Fixed order: when each account was added to the device. */
-export function byAddedOrder(accounts: Account[]): Account[] {
-  return [...accounts].sort((a, b) => a.addedAt - b.addedAt);
+/**
+ * Every account list: the most recently used account first (per review).
+ * Ties fall back to when the account was added.
+ */
+export function byRecentUse(accounts: Account[]): Account[] {
+  return [...accounts].sort((a, b) => b.lastUsedAt - a.lastUsedAt || a.addedAt - b.addedAt);
 }
 
 export const SWITCH_ROW_LIMIT = 4;
 
 /**
- * Tiles for the "SWITCH TO" row: the first accounts in added order, at most 4
+ * Tiles for the "SWITCH TO" row: the most recently used accounts, at most 4
  * including the current account, which is always included.
  */
 export function switchRowAccounts(accounts: Account[], currentId: string | null): Account[] {
-  const ordered = byAddedOrder(accounts);
+  const ordered = byRecentUse(accounts);
   const first = ordered.slice(0, SWITCH_ROW_LIMIT);
   if (!currentId || first.some((a) => a.id === currentId)) return first;
   const current = ordered.find((a) => a.id === currentId);
   if (!current) return first;
   const others = ordered.filter((a) => a.id !== currentId).slice(0, SWITCH_ROW_LIMIT - 1);
-  return byAddedOrder([...others, current]);
+  return byRecentUse([...others, current]);
 }
 
 /** The lock screen's "SOMEONE ELSE?" row matches the session row: 4 people in view. */

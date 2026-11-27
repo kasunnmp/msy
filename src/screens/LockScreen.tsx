@@ -4,7 +4,7 @@ import { Fog, Wallpaper } from '../components/Backdrop';
 import { AddAccountButton, BackIconButton, TertiaryButton } from '../components/Buttons';
 import { LockFooter } from '../components/LockFooter';
 import { formatDayMonth, formatTime, useNow } from '../components/useNow';
-import { byAddedOrder, LOCK_ROW_LIMIT } from '../os/accounts';
+import { byRecentUse, LOCK_ROW_LIMIT } from '../os/accounts';
 import { signInAsLabel } from '../os/labels';
 import type { OSState } from '../os/controller';
 import { useOS } from '../os/context';
@@ -62,7 +62,7 @@ function DefaultLock({ locked, fromGrid }: { locked: Account; fromGrid: boolean 
   const switchRef = useRef<HTMLButtonElement>(null);
   useInitialFocus(fromGrid ? switchRef : lockedRef);
   const switchButtonOnly = state.settings.lockScreenOtherAccounts === 'switch-button';
-  const others = byAddedOrder(state.accounts).filter((a) => a.id !== locked.id);
+  const others = byRecentUse(state.accounts).filter((a) => a.id !== locked.id);
   const shown = others.slice(0, LOCK_ROW_LIMIT);
   const origin = { kind: 'lock', mode: 'default' } as const;
 
@@ -120,7 +120,7 @@ function AccountGrid({ page, lockedId }: { page: number; lockedId: string | null
   const fallback = useRef<HTMLDivElement>(null);
   useInitialFocus(fallback);
 
-  const accounts = byAddedOrder(state.accounts);
+  const accounts = byRecentUse(state.accounts);
   const pages: Account[][] = [];
   for (let i = 0; i < accounts.length; i += GRID_PAGE_SIZE) pages.push(accounts.slice(i, i + GRID_PAGE_SIZE));
   const pageCount = Math.max(1, pages.length);

@@ -165,7 +165,7 @@ describe('Version A: lock screen', () => {
     expect(screen.queryByRole('button', { name: 'All accounts' })).toBeNull();
   });
 
-  it('with many accounts, shows the first 3 others in added order and an All accounts button', async () => {
+  it('with many accounts, shows the 3 most recent others and an All accounts button', async () => {
     const { os, user } = renderOS({ count: 10 });
     await act(() => os.lockScreen());
     const list = screen.getByRole('list', { name: /someone else/i });
@@ -257,7 +257,7 @@ describe.each(['B', 'D'] as const)('Status Bar switcher %s (Version B / Version 
     expect(trigger()).toHaveFocus();
   });
 
-  it('lists only other accounts, in added order, then the two actions', async () => {
+  it('lists only other accounts, most recent first, then the two actions', async () => {
     const { user } = renderOS({ switcher: variant, count: 4 });
     await user.click(trigger());
     const names = within(screen.getByRole('menu')).getAllByRole('menuitem').map((i) => i.textContent?.trim());
@@ -430,5 +430,36 @@ describe('Version C Power screen: the three actions only', () => {
     const content = dialog.querySelector<HTMLElement>('.session-screen__content')!;
     expect(within(content).queryByText(/Daniel|Hayden/)).toBeNull();
     expect(dialog.querySelector('[inert] .status-bar')).not.toBeNull();
+  });
+});
+
+describe('most recently used account first, everywhere', () => {
+  it('after A → C, the menu, Power row, lock row and grid all list A first', async () => {
+    const { user, os } = renderOS({ switcher: 'D', count: 10 });
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Ethan Brooks, MediTrust' }));
+    await usePasskey(user);
+
+    // Status Bar menu (other accounts): Daniel was just used.
+    await user.click(trigger());
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem')[0]).toHaveAccessibleName('Switch to Daniel Ross, Revox, signed in');
+    await user.keyboard('{Escape}');
+
+    // Power screen row: the current person, then Daniel.
+    await user.click(screen.getByRole('button', { name: 'Power' }));
+    const row = within(screen.getByRole('list', { name: /switch to/i })).getAllByRole('listitem');
+    expect(row[0]).toHaveTextContent('Ethan');
+    expect(row[1]).toHaveTextContent('Daniel');
+
+    // Lock screen "SOMEONE ELSE?" and the grid.
+    await act(() => os.lockScreen());
+    const others = within(screen.getByRole('list', { name: /someone else/i })).getAllByRole('button');
+    expect(others[0]).toHaveAccessibleName('Sign in as Daniel Ross, Revox, signed in');
+    await user.click(screen.getByRole('button', { name: 'All accounts' }));
+    const grid = within(screen.getByRole('list', { name: 'Accounts, page 1 of 2' })).getAllByRole('button');
+    expect(grid.slice(0, 2).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Sign in as Ethan Brooks, MediTrust, signed in',
+      'Sign in as Daniel Ross, Revox, signed in',
+    ]);
   });
 });
