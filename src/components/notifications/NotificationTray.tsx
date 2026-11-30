@@ -68,7 +68,8 @@ function NotificationTray({ closing }: { closing: boolean }) {
   useEffect(() => {
     // Focus the first notification (or the tray) when it opens.
     const first = bodyRef.current?.querySelector<HTMLElement>('[data-notification-focus]');
-    (first ?? bodyRef.current)?.focus();
+    // preventScroll: the tray is still sliding in; scrolling would shift the whole desktop.
+    (first ?? bodyRef.current)?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -104,17 +105,15 @@ function NotificationTray({ closing }: { closing: boolean }) {
 
   return (
     <div className={`ntray-layer${closing ? ' is-closing' : ''}`}>
-      {/* Fog fades in place; it does not slide. Clicking it closes the tray. */}
-      <div className="ntray-fog" aria-hidden="true" onClick={() => os.closeSurface()}>
-        <div className="fog__dodge" />
-        <div className="fog__blur" />
-      </div>
+      {/* Transparent: the desktop stays as it is. A click outside the tray closes it. */}
+      <div className="ntray-outside" aria-hidden="true" onClick={() => os.closeSurface()} />
+      {/* The tray's fog: a soft blur fading out to the left. It fades in place; it does not slide. */}
+      <div
+        className="ntray-fog"
+        aria-hidden="true"
+        style={{ WebkitMaskImage: `url(${assets.notif.trayMask})`, maskImage: `url(${assets.notif.trayMask})` }}
+      />
       <aside id="notification-tray" className="ntray" role="dialog" aria-label="Notifications" aria-modal="false">
-        <div
-          className="ntray__bg"
-          aria-hidden="true"
-          style={{ WebkitMaskImage: `url(${assets.notif.trayMask})`, maskImage: `url(${assets.notif.trayMask})` }}
-        />
         <div
           className={`ntray__body${scrolled ? ' is-scrolled' : ''}`}
           ref={bodyRef}

@@ -368,6 +368,10 @@ button.account-tile:hover {
 
 /* ---------------- Desktop ---------------- */
 
+.desktop {
+  overflow: clip;
+}
+
 .desktop__windows {
   position: absolute;
   inset: 0;
@@ -2517,19 +2521,34 @@ button.account-tile:hover {
   position: absolute;
   inset: 0;
   z-index: 1100;
+  /* The off-screen start of the slide must never make the desktop scrollable. */
+  overflow: clip;
 }
 
-.ntray-fog {
+.ntray-outside {
   position: absolute;
   inset: 0;
 }
 
-/* Animate the Fog's layers, not the Fog (keeps its blend and blur working). */
-.ntray-fog > * {
+/* The tray's fog (Figma "background"): 708px wide, blurred, fading out to the left.
+   It fades in place while the tray slides. The rest of the desktop is untouched. */
+.ntray-fog {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 708px;
+  max-width: 100%;
+  background: rgba(222, 222, 222, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  pointer-events: none;
   animation: fade-in 300ms ease both;
 }
 
-.ntray-layer.is-closing .ntray-fog > * {
+.ntray-layer.is-closing .ntray-fog {
   animation: fade-out 280ms ease both;
 }
 
@@ -2564,24 +2583,10 @@ button.account-tile:hover {
 @media (prefers-reduced-motion: reduce) {
   .ntray,
   .ntray-layer.is-closing .ntray,
-  .ntray-fog > * {
+  .ntray-fog,
+  .ntray-layer.is-closing .ntray-fog {
     animation-duration: 1ms;
   }
-}
-
-.ntray__bg {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 708px;
-  background: rgba(222, 222, 222, 0.6);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  /* mask-image is set inline (asset path relative to the page). */
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  pointer-events: none;
 }
 
 .ntray__body {

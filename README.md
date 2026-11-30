@@ -36,7 +36,9 @@ Figma pages `31-7473` and `31-8943`:
   events, action-required prompts). Closing the tray clears the standard ones.
   The bell rings when something arrives.
 - **Tray:** slides in from the right (shadcn Drawer curve, closes faster) while
-  the Fog fades in place. It closes on an outside click, the bell or Esc.
+  its fog fades in place. The fog is the tray's own soft blur, fading out
+  leftwards over about 700 px as in Figma. The rest of the desktop is not
+  darkened. It closes on an outside click, the bell or Esc.
   Critical alerts are pinned first, then Today, Yesterday and Previous 7 days,
   newest first. It fills up to 85vh (minimum 340 px), then scrolls. "Load more"
   shows skeletons, and at the end of the 7 days becomes "View all in Action
