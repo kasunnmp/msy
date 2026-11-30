@@ -2097,8 +2097,10 @@ button.account-tile:hover {
    itself must stay free of filters/opacity, or it would stop the blur. */
 .ncard__glass {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  /* Larger than the card and clipped by its rounded overflow: the blur
+     samples past the edges, so it stays full strength right up to them
+     (a backdrop blur weakens near its own bounds). */
+  inset: -32px;
   pointer-events: none;
   backdrop-filter: blur(20px) saturate(1.5) brightness(1.08);
   -webkit-backdrop-filter: blur(20px) saturate(1.5) brightness(1.08);
