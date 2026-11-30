@@ -1,8 +1,8 @@
-import { forwardRef, useRef } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { assets } from '../os/assets';
 import { useOS } from '../os/context';
 import { AccountAvatarTrigger, AccountMenu, AccountNameTrigger } from './AccountSwitcher';
-import { ActionHubPanel, NotificationsPanel, QuickSettingsPanel } from './StatusPanels';
+import { ActionHubPanel, QuickSettingsPanel } from './StatusPanels';
 import { formatDayMonth, formatTime, useNow } from './useNow';
 
 export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(function StatusBar({ onPower }, powerRef) {
@@ -17,6 +17,20 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(
   const switcher = state.settings.statusBarAccountSwitcher;
   const surface = state.surface;
   const menuOpen = surface === 'account-menu';
+
+  // Bell badge: unviewed standard + unresolved priority notifications. Rings when one arrives.
+  const badge = os.badge();
+  const [ringing, setRinging] = useState(false);
+  const lastLive = useRef(state.live.length);
+  useEffect(() => {
+    if (state.live.length > lastLive.current) {
+      setRinging(true);
+      const t = setTimeout(() => setRinging(false), 1000);
+      lastLive.current = state.live.length;
+      return () => clearTimeout(t);
+    }
+    lastLive.current = state.live.length;
+  }, [state.live.length]);
 
   return (
     <header className="status-bar">
@@ -71,13 +85,15 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(
           <button
             ref={alertsRef}
             type="button"
-            className={`notif-pill${surface === 'notifications' ? ' is-open' : ''}`}
-            aria-label="Notifications, 6 new"
+            data-bell
+            className={`notif-pill${badge ? '' : ' notif-pill--empty'}${surface === 'notifications' ? ' is-open' : ''}`}
+            aria-label={badge ? `Notifications, ${badge} new` : 'Notifications'}
             aria-expanded={surface === 'notifications'}
+            aria-controls={surface === 'notifications' ? 'notification-tray' : undefined}
             onClick={() => os.toggleSurface('notifications')}
           >
-            <span className="notif-pill__count">6</span>
-            <span className="notif-pill__icon">
+            {badge > 0 && <span className="notif-pill__count">{badge > 99 ? '99+' : badge}</span>}
+            <span className={`notif-pill__icon${ringing ? ' is-ringing' : ''}`}>
               <img src={assets.statusBar.bell} alt="" width={22} height={22} />
             </span>
           </button>
@@ -91,7 +107,6 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(
 
       {surface === 'quick-settings' && <QuickSettingsPanel state={state} os={os} anchorRef={settingsRef} />}
       {surface === 'action-hub' && <ActionHubPanel state={state} os={os} anchorRef={hubRef} />}
-      {surface === 'notifications' && <NotificationsPanel state={state} os={os} anchorRef={alertsRef} />}
       {menuOpen && switcher !== 'off' && account && <AccountMenu variant={switcher} state={state} os={os} anchorRef={accountRef} />}
     </header>
   );

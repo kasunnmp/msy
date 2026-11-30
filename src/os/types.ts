@@ -50,6 +50,9 @@ export interface AppWindow {
 /** Everything that makes up a user's running session. */
 export interface SessionSnapshot {
   windows: AppWindow[];
+  /** The person's notifications (tray) and Action Hub history. */
+  notifications?: import('./notifications').OSNotification[];
+  archived?: import('./notifications').OSNotification[];
 }
 
 /** Where a passkey request was started from, so cancel can return there. */
@@ -73,6 +76,8 @@ export interface DeviceSettings {
   lockScreenOtherAccounts: 'row' | 'switch-button';
   /** Session action screen (Power): the "SWITCH TO" row and Add account, or the three actions only. */
   sessionScreenAccounts: 'row' | 'none';
+  /** Scripted notifications arrive while someone is on their desktop. */
+  incomingNotifications: boolean;
 }
 
 export const DEFAULT_SETTINGS: DeviceSettings = {
@@ -80,6 +85,7 @@ export const DEFAULT_SETTINGS: DeviceSettings = {
   showUnreadCounts: false,
   lockScreenOtherAccounts: 'row',
   sessionScreenAccounts: 'row',
+  incomingNotifications: true,
 };
 
 /** Status Bar surfaces. Only one is open at a time. */

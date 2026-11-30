@@ -47,51 +47,35 @@ export function QuickSettingsPanel({ state, os, anchorRef }: PanelProps) {
   );
 }
 
-export function NotificationsPanel({ os, anchorRef }: PanelProps) {
+export function ActionHubPanel({ state, os, anchorRef }: PanelProps) {
   const heading = usePanelFocus();
   const close = (reason: 'outside' | 'escape') => {
     os.closeSurface();
     if (reason === 'escape') anchorRef.current?.focus();
   };
+  const history = state.archived.slice(0, 8);
   return (
-    <StatusBarPopover anchorRef={anchorRef} align="right" width={340} label="Notifications" className="status-panel" onClose={close}>
-      <h2 className="status-panel__title" ref={heading} tabIndex={-1}>
-        Notifications
-      </h2>
-      <ul className="status-panel__list">
-        <li>
-          <strong>Messages</strong> 2 new messages
-        </li>
-        <li>
-          <strong>Mail</strong> 3 unread emails
-        </li>
-        <li>
-          <strong>Workspace</strong> 1 task due today
-        </li>
-      </ul>
-    </StatusBarPopover>
-  );
-}
-
-export function ActionHubPanel({ os, anchorRef }: PanelProps) {
-  const heading = usePanelFocus();
-  const close = (reason: 'outside' | 'escape') => {
-    os.closeSurface();
-    if (reason === 'escape') anchorRef.current?.focus();
-  };
-  return (
-    <StatusBarPopover anchorRef={anchorRef} align="right" width={320} label="Action Hub" className="status-panel" onClose={close}>
+    <StatusBarPopover anchorRef={anchorRef} align="right" width={340} label="Action Hub" className="status-panel" onClose={close}>
       <h2 className="status-panel__title" ref={heading} tabIndex={-1}>
         Action Hub
       </h2>
-      <ul className="status-panel__list">
-        <li>
-          <strong>Approve</strong> 2 requests
-        </li>
-        <li>
-          <strong>Review</strong> 3 documents
-        </li>
-      </ul>
+      <p className="status-panel__section section-label">History</p>
+      {history.length ? (
+        <ul className="status-panel__list">
+          {history.map((n) => (
+            <li key={n.id}>
+              <strong>{n.title}</strong> <span className="status-panel__muted">{n.appName}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="status-panel__empty">Nothing here yet.</p>
+      )}
+      {history.length > 0 && (
+        <button type="button" className="ntray-btn status-panel__clear" onClick={() => os.clearActionHub()}>
+          Clear all
+        </button>
+      )}
     </StatusBarPopover>
   );
 }

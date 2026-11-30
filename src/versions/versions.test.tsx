@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { findVersion, renderVersion } from '.';
 
-const start = (id: string) => render(<>{renderVersion(findVersion(id)!, { versionId: id, accounts: 4, showUnreadCounts: false })}</>);
+const start = (id: string) => render(<>{renderVersion(findVersion(id)!, { versionId: id, accounts: 4, showUnreadCounts: false, incomingNotifications: false })}</>);
 
 describe.each(['b', 'c'])('version %s as configured', (id) => {
   it('Power screen shows only the three actions', async () => {

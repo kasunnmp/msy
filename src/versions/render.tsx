@@ -27,7 +27,7 @@ export function renderOS(config: LaunchConfig, versionSettings: Pick<DeviceSetti
     accounts,
     activeId: accounts[0].id,
     passkey,
-    settings: { ...versionSettings, showUnreadCounts: config.showUnreadCounts },
+    settings: { ...versionSettings, showUnreadCounts: config.showUnreadCounts, incomingNotifications: config.incomingNotifications },
   });
 
   return (

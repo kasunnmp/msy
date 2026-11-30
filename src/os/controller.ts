@@ -1,3 +1,12 @@
+import {
+  badgeCount,
+  demoArrivals,
+  lockScreenPreview,
+  seedNotifications,
+  splitExpired,
+  type OSNotification,
+  type RedactedNotification,
+} from './notifications';
 import { redeemProof, type PasskeyProvider, type SignInProof } from './passkey';
 import {
   DEFAULT_SETTINGS,
@@ -31,6 +40,14 @@ export interface OSState {
   surface: Surface | null;
   settings: DeviceSettings;
   toast: Toast | null;
+  /** The active person's notifications (tray), newest first. */
+  notifications: OSNotification[];
+  /** Ids currently shown on screen (top right). */
+  live: string[];
+  /** The active person's Action Hub history (resolved, dismissed, expired). */
+  archived: OSNotification[];
+  /** Redacted notifications per locked person, for the lock screen only. */
+  lockPreviews: Record<string, RedactedNotification[]>;
 }
 
 export interface ControllerOptions {
@@ -82,7 +99,117 @@ export class OSController {
       surface: null,
       settings: { ...DEFAULT_SETTINGS, ...options.settings },
       toast: null,
+      notifications: [],
+      live: [],
+      archived: [],
+      lockPreviews: {},
     };
+    this.startNotifications(options.activeId, null);
+  }
+
+  /* ---------------- notifications ---------------- */
+
+  private demoTimers: ReturnType<typeof setTimeout>[] = [];
+  private demoPlayed = new Set<string>();
+
+  /** Load a person's notifications: restored from their session, or their own sample set. */
+  private startNotifications(accountId: string, snapshot: { notifications?: OSNotification[]; archived?: OSNotification[] } | null) {
+    const account = this.account(accountId);
+    if (!account) return;
+    const index = this.state.accounts.findIndex((a) => a.id === accountId);
+    const all = snapshot?.notifications ?? seedNotifications(account, index, this.now());
+    const { keep, expired } = splitExpired(all, this.now());
+    this.state = { ...this.state, notifications: keep, archived: [...expired, ...(snapshot?.archived ?? [])], live: [] };
+  }
+
+  /** Scripted arrivals for user testing; once per person per run. */
+  startDemoArrivals() {
+    const id = this.state.activeId;
+    if (!id || !this.state.settings.incomingNotifications || this.demoPlayed.has(id)) return;
+    this.demoPlayed.add(id);
+    const account = this.account(id)!;
+    const index = this.state.accounts.findIndex((a) => a.id === id);
+    for (const arrival of demoArrivals(account, index)) {
+      this.demoTimers.push(
+        setTimeout(() => {
+          if (this.state.activeId !== id) return; // never deliver into someone else's session
+          this.pushNotification(arrival.make(this.now()));
+        }, arrival.afterMs),
+      );
+    }
+  }
+
+  private stopDemoArrivals() {
+    this.demoTimers.forEach(clearTimeout);
+    this.demoTimers = [];
+  }
+
+  /** A new notification for the active person: into the tray and on screen. */
+  pushNotification(n: OSNotification) {
+    if (!this.state.activeId) return;
+    this.set({ notifications: [n, ...this.state.notifications], live: [...this.state.live, n.id] });
+  }
+
+  badge(): number {
+    return badgeCount(this.state.notifications);
+  }
+
+  /** Leaves the screen; stays in the tray. */
+  hideLive(id: string) {
+    if (this.state.live.includes(id)) this.set({ live: this.state.live.filter((x) => x !== id) });
+  }
+
+  /** Click-to-resolve: leaves the tray for the Action Hub and opens the app. */
+  resolveNotification(id: string) {
+    const n = this.state.notifications.find((x) => x.id === id);
+    if (!n) return;
+    this.archive([id]);
+    if (n.appId && this.state.view.kind === 'desktop') {
+      this.set({ surface: null });
+      this.openApp(n.appId);
+    }
+  }
+
+  /** An inline action (e.g. "Secure Account") resolves the notification. */
+  actOnNotification(id: string, label: string) {
+    const n = this.state.notifications.find((x) => x.id === id);
+    if (!n) return;
+    this.archive([id]);
+    this.showToast(`${label}: ${n.title}`);
+  }
+
+  /** × / "Clear all" / swipe: to the Action Hub. Type D alerts can't be dismissed. */
+  dismissNotifications(ids: string[]) {
+    const dismissable = ids.filter((id) => {
+      const n = this.state.notifications.find((x) => x.id === id);
+      return n && n.kind !== 'critical' && n.kind !== 'warning' && n.kind !== 'fixing';
+    });
+    if (dismissable.length) this.archive(dismissable);
+  }
+
+  askMaisey(id: string) {
+    const n = this.state.notifications.find((x) => x.id === id);
+    if (n) this.showToast(`Maisey is looking at “${n.title}”`);
+  }
+
+  clearActionHub() {
+    this.set({ archived: [] });
+  }
+
+  private archive(ids: string[]) {
+    const set = new Set(ids);
+    const moved = this.state.notifications.filter((n) => set.has(n.id)).map((n) => ({ ...n, viewed: true }));
+    this.set({
+      notifications: this.state.notifications.filter((n) => !set.has(n.id)),
+      live: this.state.live.filter((id) => !set.has(id)),
+      archived: [...moved, ...this.state.archived],
+    });
+  }
+
+  /** Closing the tray: standard notifications count as seen; persistent ones keep their badge. */
+  private markTrayViewed() {
+    if (!this.state.notifications.some((n) => !n.viewed)) return;
+    this.state = { ...this.state, notifications: this.state.notifications.map((n) => (n.viewed ? n : { ...n, viewed: true })) };
   }
 
   /* ---------------- store plumbing ---------------- */
@@ -117,10 +244,13 @@ export class OSController {
   toggleSurface(surface: Surface) {
     if (this.state.view.kind !== 'desktop') return;
     if (surface === 'account-menu' && this.state.settings.statusBarAccountSwitcher === 'off') return;
-    this.set({ surface: this.state.surface === surface ? null : surface });
+    const next = this.state.surface === surface ? null : surface;
+    if (this.state.surface === 'notifications' && next !== 'notifications') this.markTrayViewed();
+    this.set({ surface: next });
   }
 
   closeSurface() {
+    if (this.state.surface === 'notifications') this.markTrayViewed();
     if (this.state.surface) this.set({ surface: null });
   }
 
@@ -165,10 +295,16 @@ export class OSController {
   logOut() {
     const { activeId } = this.state;
     if (activeId) this.vault.discard(activeId);
+    this.stopDemoArrivals();
+    const { [activeId ?? '']: _gone, ...lockPreviews } = this.state.lockPreviews;
     this.set({
       activeId: null,
       lockedId: null,
       windows: [],
+      notifications: [],
+      live: [],
+      archived: [],
+      lockPreviews,
       surface: null,
       keptIds: this.state.keptIds.filter((id) => id !== activeId),
       view: { kind: 'lock', mode: 'all', page: 0 },
@@ -176,8 +312,9 @@ export class OSController {
   }
 
   private async lockActive() {
-    const { activeId, windows } = this.state;
+    const { activeId, windows, notifications, archived } = this.state;
     if (!activeId) return;
+    this.stopDemoArrivals();
     // Drop the plaintext from UI state first so nothing of it renders while sealing.
     // Locking counts as use: the person was active until now, so lists show them first.
     const now = this.now();
@@ -186,10 +323,15 @@ export class OSController {
       activeId: null,
       lockedId: activeId,
       windows: [],
+      notifications: [],
+      live: [],
+      archived: [],
+      // The lock screen gets a redacted summary only: no message content, no actions.
+      lockPreviews: { ...this.state.lockPreviews, [activeId]: lockScreenPreview(notifications) },
       surface: null,
       toast: null,
     });
-    await this.vault.seal(activeId, { windows });
+    await this.vault.seal(activeId, { windows, notifications, archived });
     this.set({ keptIds: [...this.state.keptIds.filter((id) => id !== activeId), activeId] });
   }
 
@@ -218,7 +360,9 @@ export class OSController {
     if (view.kind !== 'lock' || activeId === accountId) return;
     if (!this.account(accountId)) return;
     this.vault.discard(accountId);
+    const { [accountId]: _removed, ...lockPreviews } = this.state.lockPreviews;
     this.set({
+      lockPreviews,
       accounts: this.state.accounts.filter((a) => a.id !== accountId),
       keptIds: this.state.keptIds.filter((id) => id !== accountId),
       lockedId: this.state.lockedId === accountId ? null : this.state.lockedId,
@@ -327,6 +471,8 @@ export class OSController {
     // 3. Restore the kept session, or start a fresh one.
     const restored = this.vault.has(accountId);
     const snapshot = restored ? await this.vault.open(accountId, proof) : { windows: [] };
+    this.startNotifications(accountId, restored ? snapshot : null);
+    const { [accountId]: _unlocked, ...lockPreviews } = this.state.lockPreviews;
     const remaining = this.loadingMs - (this.now() - started);
     if (remaining > 0) await wait(remaining);
 
@@ -338,6 +484,7 @@ export class OSController {
       activeId: accountId,
       lockedId: null,
       windows: snapshot.windows,
+      lockPreviews,
       view: { kind: 'desktop' },
       focusReturn: null,
       surface: null,

@@ -11,13 +11,14 @@ export function VersionPicker({ onStart }: { onStart: (hash: string) => void }) 
   const [versionId, setVersionId] = useState(DEFAULT_VERSION_ID);
   const [accounts, setAccounts] = useState<number>(DEFAULT_ACCOUNTS);
   const [showUnreadCounts, setShowUnreadCounts] = useState(false);
+  const [incomingNotifications, setIncomingNotifications] = useState(true);
   const [copied, setCopied] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => heading.current?.focus(), []);
-  useEffect(() => setCopied(false), [versionId, accounts, showUnreadCounts]);
+  useEffect(() => setCopied(false), [versionId, accounts, showUnreadCounts, incomingNotifications]);
 
-  const hash = launchHash({ versionId, accounts, showUnreadCounts });
+  const hash = launchHash({ versionId, accounts, showUnreadCounts, incomingNotifications });
   const link = `${location.origin}${location.pathname}${location.search}${hash}`;
 
   return (
@@ -74,6 +75,10 @@ export function VersionPicker({ onStart }: { onStart: (hash: string) => void }) 
           <label className="version-picker__check">
             <input type="checkbox" checked={showUnreadCounts} onChange={(e) => setShowUnreadCounts(e.target.checked)} />
             Show unread counts for other accounts
+          </label>
+          <label className="version-picker__check">
+            <input type="checkbox" checked={incomingNotifications} onChange={(e) => setIncomingNotifications(e.target.checked)} />
+            Incoming notifications during the session
           </label>
         </div>
 

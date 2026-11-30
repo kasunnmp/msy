@@ -3,6 +3,8 @@ import { Fog, Wallpaper } from '../components/Backdrop';
 import { AppWindowView } from '../components/AppWindowView';
 import { Dock } from '../components/Dock';
 import { StatusBar } from '../components/StatusBar';
+import { LiveNotifications } from '../components/notifications/LiveNotifications';
+import { NotificationTrayHost } from '../components/notifications/NotificationTray';
 import { useOS } from '../os/context';
 
 interface DesktopProps {
@@ -31,6 +33,11 @@ export function Desktop({ entering: enteringProp = false, returningFromSession =
     if (returningFromSession && !background) powerRef.current?.focus();
   }, [returningFromSession, background]);
 
+  // Scripted notifications for user testing, once the person is on their desktop.
+  useEffect(() => {
+    if (!background) os.startDemoArrivals();
+  }, [background, os, state.activeId]);
+
   if (!owner) return null;
   const openApps = new Set(state.windows.map((w) => w.appId));
 
@@ -53,6 +60,8 @@ export function Desktop({ entering: enteringProp = false, returningFromSession =
           ))}
         </div>
         <Dock openApps={openApps} onOpen={(app) => os.openApp(app)} />
+        {!background && <LiveNotifications />}
+        {!background && <NotificationTrayHost />}
       </div>
       {entering && <Fog className="fog--leaving" />}
     </>

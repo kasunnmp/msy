@@ -21,7 +21,7 @@ function renderOS({
     activeId: 'daniel',
     passkey,
     loadingMs: 0,
-    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread, lockScreenOtherAccounts: lockScreen, sessionScreenAccounts: sessionScreen },
+    settings: { statusBarAccountSwitcher: switcher, showUnreadCounts: unread, lockScreenOtherAccounts: lockScreen, sessionScreenAccounts: sessionScreen, incomingNotifications: false },
   });
   const user = userEvent.setup();
   render(
@@ -182,7 +182,7 @@ describe('Version A: lock screen', () => {
     const { os } = renderOS({ count: 1 });
     await act(() => os.lockScreen());
     expect(screen.queryByText(/someone else/i)).toBeNull();
-    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('list', { name: /someone else/i })).toBeNull();
   });
 
   it('"All accounts" shows the 8-per-page grid with pagination', async () => {
@@ -317,11 +317,12 @@ describe.each(['B', 'D'] as const)('Status Bar switcher %s (Version B / Version 
     await user.click(trigger());
     expect(screen.queryByRole('heading', { name: 'Quick Settings' })).toBeNull();
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Notifications, 6 new' }));
+    const bell = () => screen.getByRole('button', { name: /^Notifications/ });
+    await user.click(bell());
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Notifications, 6 new' }));
-    expect(screen.queryByRole('heading', { name: 'Notifications' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toBeInTheDocument();
+    await user.click(bell());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
     // Clicking the trigger again closes the menu.
     await user.click(trigger());
     await user.click(trigger());
@@ -378,7 +379,7 @@ describe('Version C lock screen: "Switch accounts" button only', () => {
     await act(() => os.lockScreen());
     expect(screen.getByRole('button', { name: 'Sign in as Daniel Ross, Revox' })).toHaveFocus();
     expect(screen.queryByText(/someone else/i)).toBeNull();
-    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('list', { name: /someone else/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add account' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Switch accounts' })).toBeInTheDocument();
   });
@@ -511,5 +512,109 @@ describe('removing an account from this device (account grid)', () => {
     screen.getByRole('button', { name: /^Sign in as Daniel/ }).focus();
     await user.tab();
     expect(screen.getByRole('button', { name: /^Remove Daniel/ })).toHaveFocus();
+  });
+});
+
+describe('notification tray', () => {
+  const openTray = async (user: User) => {
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+    return screen.getByRole('dialog', { name: 'Notifications' });
+  };
+
+  it('opens from the bell with the badge, critical alert pinned first, then day groups', async () => {
+    const { user, os } = renderOS();
+    const bell = screen.getByRole('button', { name: /^Notifications, \d+ new$/ });
+    expect(bell).toHaveTextContent(String(os.badge()));
+    const tray = await openTray(user);
+    const first = within(tray).getAllByRole('button').find((b) => b.hasAttribute('data-notification-focus'))!;
+    expect(first).toHaveAccessibleName(/^Suspicious Sign-in Attempt/);
+    expect(first).toHaveFocus();
+    expect(within(tray).getAllByRole('heading')[0]).toHaveTextContent('Today');
+  });
+
+  it('closing resets the badge to the persistent ones; Esc closes and returns focus to the bell', async () => {
+    const { user, os } = renderOS();
+    const persistent = os.getState().notifications.filter((n) => n.persistent).length;
+    await openTray(user);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    expect(os.badge()).toBe(persistent);
+    expect(screen.getByRole('button', { name: /^Notifications/ })).toHaveFocus();
+  });
+
+  it('stacks the same sender, expands, and collapses with Show less', async () => {
+    const { user } = renderOS();
+    const tray = await openTray(user);
+    const stack = within(tray).getByRole('button', { name: /^2 notifications from Marcus Lee/ });
+    await user.click(stack);
+    expect(within(tray).getByRole('group', { name: '2 notifications from Marcus Lee' })).toBeInTheDocument();
+    await user.click(within(tray).getByRole('button', { name: 'Show less' }));
+    expect(within(tray).getByRole('button', { name: /^2 notifications from Marcus Lee/ })).toBeInTheDocument();
+  });
+
+  it('Load more shows skeletons, then more, then View all in Action Hub', async () => {
+    const { user } = renderOS();
+    window.innerHeight = 400; // fits only a few cards
+    const tray = await openTray(user);
+    window.innerHeight = 768;
+    await user.click(within(tray).getByRole('button', { name: 'Load more' }));
+    expect(within(tray).getByRole('status', { name: 'Loading more notifications' })).toBeInTheDocument();
+    for (let i = 0; i < 4; i++) {
+      const more = await within(tray).findByRole('button', { name: /Load more|View all in Action Hub/ });
+      if (more.textContent === 'View all in Action Hub') break;
+      await user.click(more);
+    }
+    expect(await within(tray).findByRole('button', { name: 'View all in Action Hub' })).toBeInTheDocument();
+    expect(within(tray).getByRole('heading', { name: 'Previous 7 days' })).toBeInTheDocument();
+  });
+
+  it('× dismisses to the Action Hub; critical alerts have no ×', async () => {
+    const { user, os } = renderOS();
+    const tray = await openTray(user);
+    expect(within(tray).queryByRole('button', { name: 'Dismiss Suspicious Sign-in Attempt' })).toBeNull();
+    const before = os.getState().notifications.length;
+    await user.click(within(tray).getByRole('button', { name: /^Dismiss .*Financial Report Ready$/ }));
+    expect(os.getState().notifications).toHaveLength(before - 1);
+    expect(os.getState().archived[0].title).toMatch(/Financial Report Ready/);
+  });
+
+  it('right-click opens Ask Maisey / Dismiss', async () => {
+    const { user } = renderOS();
+    const tray = await openTray(user);
+    const card = within(tray).getByRole('button', { name: /Financial Report Ready: / });
+    await user.pointer({ keys: '[MouseRight]', target: card });
+    const menu = screen.getByRole('menu', { name: /Notification options/ });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Ask Maisey', 'Dismiss']);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('clicking a notification resolves it and opens its app', async () => {
+    const { user, os } = renderOS();
+    const tray = await openTray(user);
+    await user.click(within(tray).getByRole('button', { name: /^Teresa Molnar: This is the photo/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    expect(os.getState().windows.map((w) => w.appId)).toContain('messages');
+  });
+});
+
+describe('notifications on screen and on the lock screen', () => {
+  it('a new notification slides in at the top right and is announced', async () => {
+    const { os } = renderOS();
+    const n = { ...os.getState().notifications.find((x) => x.kind === 'message')!, id: 'arrival', body: 'Lunch at 12:30?', createdAt: Date.now(), viewed: false };
+    act(() => os.pushNotification(n));
+    const region = screen.getByRole('region', { name: 'New notifications' });
+    expect(within(region).getByRole('button', { name: /Lunch at 12:30\?/ })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[aria-live="polite"]')!.textContent).toContain('Lunch at 12:30?'));
+  });
+
+  it('the lock screen shows the locked person’s notifications redacted, with no actions', async () => {
+    const { os } = renderOS();
+    await act(() => os.lockScreen());
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(within(region).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(region.textContent).toMatch(/Sent a message|Sent 2 messages|Sent a message with a photo/);
+    expect(region.textContent).not.toMatch(/Good morning|offsite|Secure Account/);
+    expect(within(region).queryByRole('button')).toBeNull();
   });
 });

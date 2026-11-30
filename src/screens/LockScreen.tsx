@@ -3,6 +3,7 @@ import { AccountTile } from '../components/AccountTile';
 import { Fog, Wallpaper } from '../components/Backdrop';
 import { AddAccountButton, BackIconButton, TertiaryButton } from '../components/Buttons';
 import { LockFooter } from '../components/LockFooter';
+import { LockNotifications } from '../components/notifications/LockNotifications';
 import { formatDayMonth, formatTime, useNow } from '../components/useNow';
 import { byRecentUse, LOCK_ROW_LIMIT } from '../os/accounts';
 import { describeAccount, signInAsLabel } from '../os/labels';
@@ -52,6 +53,7 @@ export function LockScreen({ mode, page }: { mode: LockMode; page: number }) {
       <Fog />
       <Clock />
       {effectiveMode === 'default' && locked ? <DefaultLock locked={locked} fromGrid={fromGrid} /> : <AccountGrid page={page} lockedId={state.lockedId} />}
+      {effectiveMode === 'default' && locked && <LockNotifications accountId={locked.id} />}
       <LockFooter />
     </main>
   );

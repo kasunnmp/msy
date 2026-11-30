@@ -8,7 +8,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 function setup(count = 4) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
-  const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0 });
+  const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0, settings: { incomingNotifications: false } });
   return { os, passkey };
 }
 
@@ -244,5 +244,78 @@ describe('switching accounts', () => {
     const { os } = setup();
     os.removeAccount('hayden');
     expect(os.getState().accounts).toHaveLength(4);
+  });
+});
+
+describe('notifications follow the person', () => {
+  const setupN = () => {
+    const accounts = seedAccounts(3, 1_000_000);
+    const passkey = new SimulatedPasskeyProvider();
+    const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0, settings: { incomingNotifications: false } });
+    return { os, passkey };
+  };
+
+  it('starts with the active person’s own notifications', () => {
+    const { os } = setupN();
+    expect(os.getState().notifications.length).toBeGreaterThan(5);
+    expect(os.getState().notifications.some((x) => x.body.includes('Daniel'))).toBe(true);
+  });
+
+  it('closing the tray clears the badge for standard notifications only', () => {
+    const { os } = setupN();
+    const persistent = os.getState().notifications.filter((x) => x.persistent).length;
+    expect(os.badge()).toBeGreaterThan(persistent);
+    os.toggleSurface('notifications');
+    os.toggleSurface('notifications');
+    expect(os.badge()).toBe(persistent);
+  });
+
+  it('click-to-resolve moves it to the Action Hub and opens the app', () => {
+    const { os } = setupN();
+    const msg = os.getState().notifications.find((x) => x.appId === 'messages')!;
+    os.resolveNotification(msg.id);
+    expect(os.getState().notifications.find((x) => x.id === msg.id)).toBeUndefined();
+    expect(os.getState().archived[0].id).toBe(msg.id);
+    expect(os.getState().windows.map((w) => w.appId)).toContain('messages');
+  });
+
+  it('critical and warning alerts cannot be dismissed, only resolved', () => {
+    const { os } = setupN();
+    const critical = os.getState().notifications.find((x) => x.kind === 'critical')!;
+    os.dismissNotifications([critical.id]);
+    expect(os.getState().notifications.some((x) => x.id === critical.id)).toBe(true);
+    os.actOnNotification(critical.id, 'Secure Account');
+    expect(os.getState().notifications.some((x) => x.id === critical.id)).toBe(false);
+  });
+
+  it('A’s notifications are sealed while B is active, redacted on the lock screen, and restored for A', async () => {
+    const { os, passkey } = setupN();
+    const dismissed = os.getState().notifications.find((x) => x.kind === 'message')!;
+    os.dismissNotifications([dismissed.id]);
+    const before = os.getState().notifications.map((x) => x.id);
+
+    os.selectAccount('hayden', { kind: 'session' });
+    await approve(passkey);
+    const s = os.getState();
+    expect(JSON.stringify(s.notifications)).not.toContain('Daniel');
+    expect(JSON.stringify(s.archived)).not.toContain('Daniel');
+    // Daniel's lock-screen summary carries no message content.
+    expect(JSON.stringify(s.lockPreviews.daniel)).not.toContain('Good morning');
+
+    os.selectAccount('daniel', { kind: 'session' });
+    await approve(passkey);
+    expect(os.getState().notifications.map((x) => x.id)).toEqual(before);
+    expect(os.getState().archived.some((x) => x.id === dismissed.id)).toBe(true);
+  });
+
+  it('incoming notifications land on screen and in the tray', () => {
+    const { os } = setupN();
+    const n = { ...os.getState().notifications[0], id: 'new-1', createdAt: Date.now(), viewed: false };
+    os.pushNotification(n);
+    expect(os.getState().live).toEqual(['new-1']);
+    expect(os.getState().notifications[0].id).toBe('new-1');
+    os.hideLive('new-1');
+    expect(os.getState().live).toEqual([]);
+    expect(os.getState().notifications[0].id).toBe('new-1');
   });
 });

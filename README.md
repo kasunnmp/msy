@@ -22,6 +22,50 @@ spec's original name) and Version A is `"off"`. Only one switcher renders.
 
 Design: Figma "Maisey OS – Core", flow section `4837-5572` (Version A).
 
+## Notifications
+
+Built from the ClickUp pages "Notifications" and "Notification Tray" and the
+Figma pages `31-7473` and `31-8943`:
+
+- **Cards:** Type A (1-on-1 and group messages), B (informational), C (Maisey AI)
+  and D (critical, warning, auto-fixing). Glass card, 4-line preview (3 with
+  actions), media thumbnail, unread dot, timestamps ("Now", "12m ago", "2h ago",
+  "Yesterday", "24 Oct").
+- **Bell:** the badge counts unviewed standard notifications plus unresolved
+  persistent ones (critical alerts, @mentions, birthdays and time-sensitive
+  events, action-required prompts). Closing the tray clears the standard ones.
+  The bell rings when something arrives.
+- **Tray:** slides in from the right (shadcn Drawer curve, closes faster) while
+  the Fog fades in place. It closes on an outside click, the bell or Esc.
+  Critical alerts are pinned first, then Today, Yesterday and Previous 7 days,
+  newest first. It fills up to 85vh (minimum 340 px), then scrolls. "Load more"
+  shows skeletons, and at the end of the 7 days becomes "View all in Action
+  Hub". Notifications older than 7 days are archived.
+- **Stacks:** in the tray, two or more from the same source stack (deck of
+  cards, with a counter). On screen, a source stacks from its 4th
+  notification. Clicking expands a stack (up to 8, then "View N more in Action
+  Hub") and "Show less" collapses it.
+- **Interactions:** clicking resolves a notification (moves it to the Action Hub
+  and opens the app). Hover shows × (dismiss; "Clear all" on a stack) and the
+  Ask Maisey dot with a tooltip. Right-click shows Ask Maisey and Dismiss.
+  Swiping right dismisses. Type D alerts can't be dismissed, only resolved with
+  their actions.
+- **On screen:** new notifications slide in at the top right for 6 s (alerts
+  stay). Hovering pauses them. While the tray is open they are hidden, not
+  dismissed. Screen readers hear critical alerts assertively and the rest
+  politely. Ctrl/Cmd+Shift+N focuses the latest notification.
+- **Per person and private:** each person has their own notifications. They
+  are encrypted with the session on lock and restored with their passkey. The
+  lock screen shows only a redacted summary: sender or app name and "Sent a
+  message" / "{App} Notification", with no actions or dismiss, and Level 3
+  alerts hidden.
+- **Demo:** two notifications arrive a few seconds after someone reaches their
+  desktop. Turn them off in the version picker ("Incoming notifications", or the
+  `-quiet` link ending).
+
+Not included: notification sounds (the spec links licensed audio) and the
+native OS hand-off when Maisey OS is in the background.
+
 ## Live
 
 https://msy-green.vercel.app/ (Vercel). Participant links: `#a`, `#b`, `#c`,

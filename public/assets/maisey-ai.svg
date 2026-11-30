@@ -1,0 +1,60 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="Layer_2">
+<g id="Vector">
+<use xlink:href="#stroke0_0_303" fill="#007AFF"/>
+<use xlink:href="#stroke0_0_303" fill="url(#paint0_radial_0_303)"/>
+<use xlink:href="#stroke0_0_303" fill="url(#paint1_linear_0_303)"/>
+<use xlink:href="#stroke0_0_303" fill="url(#paint2_linear_0_303)"/>
+<use xlink:href="#stroke0_0_303" fill="url(#paint3_radial_0_303)"/>
+<use xlink:href="#stroke0_0_303" fill="url(#paint4_radial_0_303)"/>
+<mask id="stroke1_0_303" fill="white">
+<path d="M22 44C9.83673 44 0 34.1429 0 22C0 9.83673 9.85714 0 22 0C34.1633 0 44 9.85714 44 22C44 34.1429 34.1429 44 22 44Z"/>
+</mask>
+<path d="M22 44C9.83673 44 0 34.1429 0 22C0 9.83673 9.85714 0 22 0C34.1633 0 44 9.85714 44 22C44 34.1429 34.1429 44 22 44Z" stroke="url(#paint5_linear_0_303)" mask="url(#stroke1_0_303)"/>
+</g>
+<g id="Group">
+<g id="Vector_2">
+<use xlink:href="#stroke2_0_303" fill="white"/>
+<mask id="stroke3_0_303" fill="white">
+<use xlink:href="#stroke2_0_303"/>
+</mask>
+<path d="M35.3877 15.1622V30.3051H31.7346V18.7949H31.5509C30.4897 18.7949 29.5101 19.7336 28.6122 21.5908C27.7958 23.3459 26.9999 25.101 26.204 26.8561C25.0611 28.754 23.6326 29.754 21.9591 29.8357L21.6326 29.8561C19.8571 29.9377 18.4081 29.0193 17.2448 27.1214C16.4285 25.3255 15.6326 23.5296 14.8162 21.7132C13.9591 19.754 12.9795 18.7949 11.9183 18.7949H11.7346V30.2847H8.10195V15.1418H12.102C14.1224 15.1418 15.7958 16.101 17.102 17.9989C17.6734 18.8357 18.4897 20.6112 19.5713 23.3255C20.3469 25.2438 21.0611 26.203 21.755 26.203C22.5917 26.203 23.3877 25.2438 24.1428 23.3255C25.306 20.4479 26.102 18.6724 26.5305 17.9989C27.7754 16.101 29.3877 15.1418 31.3877 15.1418H35.3877V15.1622Z" stroke-width="0.97237" stroke="url(#paint6_linear_0_303)" mask="url(#stroke3_0_303)"/>
+</g>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_303" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(22.767 -12.7433) rotate(90) scale(62.7575)">
+<stop offset="0.283703" stop-color="#007AFF"/>
+<stop offset="0.817708" stop-color="#218BFE"/>
+<stop offset="0.974871" stop-color="#3F9BFF"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_303" x1="22" y1="-39.907" x2="22" y2="51.0213" gradientUnits="userSpaceOnUse">
+<stop offset="0.6" stop-color="#007AFF"/>
+<stop offset="1" stop-color="#1D4ED8"/>
+</linearGradient>
+<linearGradient id="paint2_linear_0_303" x1="-9.79379e-08" y1="1.65" x2="31.9" y2="47.85" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF5656"/>
+<stop offset="0.302885" stop-color="#9747FF"/>
+<stop offset="0.663462" stop-color="#245DFF"/>
+<stop offset="1" stop-color="#01EF01"/>
+</linearGradient>
+<radialGradient id="paint3_radial_0_303" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(26.95 44) rotate(-99.2933) scale(30.6523)">
+<stop stop-color="#06EF48" stop-opacity="0.3"/>
+<stop offset="1" stop-color="#C8C8C8" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="paint4_radial_0_303" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(10.45 4.4) rotate(54.6052) scale(25.6385 57.8267)">
+<stop stop-color="#EF0606" stop-opacity="0.3"/>
+<stop offset="1" stop-color="#C8C8C8" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint5_linear_0_303" x1="22" y1="0" x2="22.767" y2="44.7845" gradientUnits="userSpaceOnUse">
+<stop offset="0.219025" stop-color="#384D63" stop-opacity="0"/>
+<stop offset="1" stop-color="#8BB4E0" stop-opacity="0.45"/>
+</linearGradient>
+<linearGradient id="paint6_linear_0_303" x1="21.7448" y1="15.1418" x2="21.8917" y2="30.5785" gradientUnits="userSpaceOnUse">
+<stop offset="0.219025" stop-color="#384D63" stop-opacity="0"/>
+<stop offset="1" stop-color="#8BB4E0" stop-opacity="0.45"/>
+</linearGradient>
+<path id="stroke0_0_303" d="M22 44C9.83673 44 0 34.1429 0 22C0 9.83673 9.85714 0 22 0C34.1633 0 44 9.85714 44 22C44 34.1429 34.1429 44 22 44Z"/>
+<path id="stroke2_0_303" d="M35.3877 15.1622V30.3051H31.7346V18.7949H31.5509C30.4897 18.7949 29.5101 19.7336 28.6122 21.5908C27.7958 23.3459 26.9999 25.101 26.204 26.8561C25.0611 28.754 23.6326 29.754 21.9591 29.8357L21.6326 29.8561C19.8571 29.9377 18.4081 29.0193 17.2448 27.1214C16.4285 25.3255 15.6326 23.5296 14.8162 21.7132C13.9591 19.754 12.9795 18.7949 11.9183 18.7949H11.7346V30.2847H8.10195V15.1418H12.102C14.1224 15.1418 15.7958 16.101 17.102 17.9989C17.6734 18.8357 18.4897 20.6112 19.5713 23.3255C20.3469 25.2438 21.0611 26.203 21.755 26.203C22.5917 26.203 23.3877 25.2438 24.1428 23.3255C25.306 20.4479 26.102 18.6724 26.5305 17.9989C27.7754 16.101 29.3877 15.1418 31.3877 15.1418H35.3877V15.1622Z"/>
+</defs>
+</svg>
