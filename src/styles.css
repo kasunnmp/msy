@@ -2090,25 +2090,18 @@ button.account-tile:hover {
   box-shadow: 0 0 2px 0 rgba(0, 0, 0, 0.1), 0 0 25px 0 rgba(0, 0, 0, 0.16), 0 1px 0 0 rgba(0, 0, 0, 0.08);
 }
 
-.ncard__glass,
-.ncard__glass::before,
-.ncard__glass::after {
+/* Card glass: one layer that blurs what is behind the card.
+   There is no colour-dodge layer: blend modes are isolated inside the card's
+   stacking context, which rendered the glass as flat grey. The lift it gave
+   comes from saturate/brightness in the backdrop filter instead. The glass
+   itself must stay free of filters/opacity, or it would stop the blur. */
+.ncard__glass {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-}
-
-.ncard__glass::before {
-  content: '';
-  background: #262626;
-  mix-blend-mode: color-dodge;
-}
-
-.ncard__glass::after {
-  content: '';
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px) saturate(1.5) brightness(1.08);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5) brightness(1.08);
   background: linear-gradient(to bottom, rgba(245, 245, 245, 0.55), rgba(232, 232, 232, 0.55));
 }
 
@@ -2685,7 +2678,9 @@ button.account-tile:hover {
 }
 
 .live-notifications__item {
-  animation: live-in 450ms var(--drawer-ease) both;
+  /* No fill mode: a lingering opacity animation makes this a backdrop root,
+     which switches off the cards' backdrop blur. */
+  animation: live-in 450ms var(--drawer-ease);
 }
 
 @keyframes live-in {
