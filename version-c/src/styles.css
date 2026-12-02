@@ -1391,6 +1391,41 @@ button.account-tile:hover {
   overscroll-behavior: contain;
 }
 
+/* ---------------- Account switcher dropdown: Maisey OS glass ----------------
+   Same surface as the notification cards and the Settings tray: frosted glass,
+   18px corners, thin white edge, soft shadow. Hover/pressed/focus follow the
+   app's other interactive surfaces (Account tile hover = 8% black wash). */
+
+.sb-popover.account-menu {
+  padding: 6px;
+  overflow: hidden;
+  isolation: isolate;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 2px 0 rgba(0, 0, 0, 0.1), 0 0 25px 0 rgba(0, 0, 0, 0.16), 0 1px 0 0 rgba(0, 0, 0, 0.08);
+  /* No fill mode: a lingering opacity animation would switch off the blur. */
+  animation: qs-in var(--qs-duration) var(--qs-ease);
+}
+
+/* The glass: larger than the panel and clipped by it, so the blur stays
+   full strength up to the edges. */
+.sb-popover.account-menu::before {
+  content: '';
+  position: absolute;
+  inset: -32px;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(20px) saturate(1.5) brightness(1.08);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5) brightness(1.08);
+  background: linear-gradient(to bottom, rgba(245, 245, 245, 0.62), rgba(232, 232, 232, 0.62));
+}
+
+.account-menu .account-menu__label {
+  padding: 10px 12px 6px;
+}
+
 .account-row-item,
 .account-menu__action {
   display: flex;
@@ -1398,8 +1433,10 @@ button.account-tile:hover {
   gap: 12px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 12px;
   text-align: left;
+  color: #000;
+  transition: background-color 120ms ease;
 }
 
 .account-row-item {
@@ -1421,7 +1458,7 @@ button.account-tile:hover {
 .account-row-item__text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   flex: 1;
 }
@@ -1429,60 +1466,86 @@ button.account-tile:hover {
 .account-row-item__name {
   font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.account-row-item__meta,
-.account-row-item__status {
+.account-row-item__meta {
   font-size: 13px;
-  color: var(--alpha-black-6);
+  line-height: 16px;
+  color: rgba(0, 0, 0, 0.6);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.account-row-item__status {
-  color: #15803d;
-}
-
+/* Actions: icon in a grey circle (Settings tray style), aligned with the avatars. */
 .account-menu__action {
   font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
 }
 
-.account-menu__action img {
+.account-menu__action-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 999px;
+  background: #e6e6e6;
 }
 
+.account-menu__action-icon img {
+  width: 20px;
+  height: 20px;
+}
+
+/* Hover: the app's light wash, never a solid fill. */
 .account-row-item:hover,
-.account-row-item:focus-visible,
+.account-menu__action:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Pressed */
+.account-row-item:active,
+.account-menu__action:active {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+/* Keyboard (arrow keys / Tab): same wash plus an inset ring, only when using the keyboard. */
 .account-row-item:focus,
-.account-menu__action:hover,
 .account-menu__action:focus {
   outline: none;
   box-shadow: none;
-  background: var(--base-primary);
-  color: #fff;
 }
 
-.account-row-item:is(:hover, :focus) .account-row-item__meta,
-.account-row-item:is(:hover, :focus) .account-row-item__status {
-  color: rgba(255, 255, 255, 0.75);
+.account-row-item:focus-visible,
+.account-menu__action:focus-visible {
+  background: rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.75);
 }
 
-.account-row-item:is(:hover, :focus) .signed-in-dot {
-  box-shadow: 0 0 0 2px var(--base-primary);
-}
-
-.account-menu__action:is(:hover, :focus) img {
-  filter: brightness(0) invert(1);
-  opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .account-row-item,
+  .account-menu__action {
+    transition: none;
+  }
 }
 
 .account-menu__divider {
   height: 1px;
-  margin: 6px 4px;
-  background: rgba(0, 0, 0, 0.08);
+  margin: 6px 10px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+/* Trigger: Status Bar icon states (hover / open = 20% white, pressed = 28%). */
+.account-trigger-d:active {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 /* Quick Settings, Notifications, Action Hub (minimal) */

@@ -127,11 +127,15 @@ export function AccountMenu({ state, os, anchorRef }: MenuProps) {
           </>
         )}
         <button type="button" role="menuitem" tabIndex={-1} className="account-menu__action" onClick={() => os.openAddAccount({ kind: 'status-bar' })}>
-          <img src={assets.icon.add} alt="" aria-hidden="true" width={20} height={20} />
+          <span className="account-menu__action-icon" aria-hidden="true">
+            <img src={assets.icon.add} alt="" width={20} height={20} />
+          </span>
           Sign in to another account
         </button>
         <button type="button" role="menuitem" tabIndex={-1} className="account-menu__action" onClick={() => void os.manageAccounts()}>
-          <img src={assets.icon.allAccounts} alt="" aria-hidden="true" width={20} height={20} className="icon-dark" />
+          <span className="account-menu__action-icon" aria-hidden="true">
+            <img src={assets.icon.allAccounts} alt="" width={20} height={20} className="icon-dark" />
+          </span>
           Manage accounts on this device
         </button>
       </div>
