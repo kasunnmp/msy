@@ -9,5 +9,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // version-c/ is a separate project with its own config and dependencies.
+    exclude: ['**/node_modules/**', 'version-c/**'],
   },
 });

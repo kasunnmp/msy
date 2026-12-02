@@ -1,5 +1,10 @@
 # Maisey OS: faster account switching
 
+> **Archived A/B/C prototype.** This root app (Versions A, B and C with the
+> version picker, deployed at https://msy-green.vercel.app/) is frozen as of
+> commit `e611e21`. Work continues on Version C alone in
+> [`version-c/`](version-c/README.md), a separate project and deployment.
+
 A prototype of quick switching between accounts saved on the same device.
 Three versions for user testing share one switching core:
 
