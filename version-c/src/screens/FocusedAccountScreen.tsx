@@ -21,6 +21,7 @@ export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
   const account = os.account(accountId);
   const failed = view.kind === 'passkey' && view.phase === 'failed';
   const loading = view.kind === 'loading';
+  const resuming = view.kind === 'passkey' && view.phase === 'resuming';
 
   useEffect(() => {
     if (!failed) return;
@@ -32,7 +33,7 @@ export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
   const description = describeAccount(account);
 
   let status: string;
-  if (loading) status = 'Signing in';
+  if (loading || resuming) status = 'Signing in';
   else if (failed) status = 'Passkey not recognised. Select your picture to try again.';
   else status = 'Requesting Passkey Access';
 
@@ -41,7 +42,7 @@ export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
   const wallpaperOwner = loading ? account : os.account(state.lockedId) ?? account;
 
   return (
-    <main className={`screen focused-account${stage ? ' focused-account--stage' : ''}`} aria-label={loading ? `Signing in as ${description}` : `Passkey for ${description}`} aria-busy={!failed}>
+    <main className={`screen focused-account${stage ? ' focused-account--stage' : ''}`} aria-label={loading || resuming ? `Signing in as ${description}` : `Passkey for ${description}`} aria-busy={!failed}>
       {/* Same stacking context as the Fog, so its blend and blur apply to it. */}
       {stage ?? (
         <>
@@ -61,7 +62,7 @@ export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
             <AccountTile account={account} />
           )}
           <p className={`focused-account__status${failed ? ' is-error' : ' is-shimmer'}`}>{status}</p>
-          {view.kind === 'passkey' && <BackIconButton ref={backRef} label="Back" onClick={() => os.cancelPasskey()} />}
+          {view.kind === 'passkey' && !resuming && <BackIconButton ref={backRef} label="Back" onClick={() => os.cancelPasskey()} />}
       </div>
     </main>
   );

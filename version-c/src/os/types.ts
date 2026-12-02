@@ -84,11 +84,17 @@ export interface Toast {
 
 export type LockMode = 'default' | 'all';
 
+/**
+ * prompt: waiting for the passkey. failed: it did not work.
+ * resuming: switching back within the recent-switch window; no passkey asked.
+ */
+export type PasskeyPhase = 'prompt' | 'failed' | 'resuming';
+
 export type View =
   | { kind: 'desktop' }
   | { kind: 'session' }
   | { kind: 'lock'; mode: LockMode; page: number }
-  | { kind: 'passkey'; accountId: string; origin: Origin; phase: 'prompt' | 'failed'; attempt: number }
+  | { kind: 'passkey'; accountId: string; origin: Origin; phase: PasskeyPhase; attempt: number }
   | { kind: 'loading'; accountId: string }
   | { kind: 'add-account'; origin: Origin };
 

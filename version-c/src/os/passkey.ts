@@ -37,6 +37,74 @@ export function proofIsFor(proof: SignInProof, accountId: string): boolean {
   return issued.get(proof)?.accountId === accountId;
 }
 
+/* ------------------------------------------------------------------ */
+/* Recent switch-back pass                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Lets a person switch back to their own session without the passkey, for a
+ * short time after they switch away from it (5 minutes by default).
+ *
+ * - Only issued from a redeemed proof, so it always starts with a real passkey.
+ * - The time window starts when the person leaves their desktop.
+ * - Used once: it is exchanged for a fresh proof, and the sign-in that follows
+ *   issues a new pass.
+ * - The OS controller drops every pass when the device locks, so a locked
+ *   device always asks for the passkey.
+ */
+export interface RecentPass {
+  readonly __brand: 'RecentPass';
+}
+
+interface PassRecord {
+  accountId: string;
+  /** Null while the person is still on their desktop. */
+  expiresAt: number | null;
+  used: boolean;
+}
+
+const passes = new WeakMap<RecentPass, PassRecord>();
+
+function newPass(accountId: string): RecentPass {
+  const pass = Object.freeze({}) as RecentPass;
+  passes.set(pass, { accountId, expiresAt: null, used: false });
+  return pass;
+}
+
+/** After a successful sign-in: only for a proof that was redeemed for this account. */
+export function issueRecentPass(proof: SignInProof, accountId: string): RecentPass | null {
+  const record = issued.get(proof);
+  if (!record || !record.redeemed || record.accountId !== accountId) return null;
+  return newPass(accountId);
+}
+
+/**
+ * Prototype only: the account the device starts on counts as signed in with
+ * its passkey. A real device issues this from the login that started it.
+ */
+export function bootSessionPass(accountId: string): RecentPass {
+  return newPass(accountId);
+}
+
+/** The person left their desktop: the pass is good for `windowMs` from now. */
+export function startRecentPass(pass: RecentPass, leftAt: number, windowMs: number): void {
+  const record = passes.get(pass);
+  if (record && !record.used) record.expiresAt = leftAt + windowMs;
+}
+
+/** True if the pass would still let this account back in at `now`. */
+export function recentPassValid(pass: RecentPass, accountId: string, now: number): boolean {
+  const record = passes.get(pass);
+  return !!record && !record.used && record.accountId === accountId && record.expiresAt !== null && now <= record.expiresAt;
+}
+
+/** Uses the pass up and returns a one-time proof, or null if it has expired. */
+export function exchangeRecentPass(pass: RecentPass, accountId: string, now: number): SignInProof | null {
+  if (!recentPassValid(pass, accountId, now)) return null;
+  passes.get(pass)!.used = true;
+  return mintProof(accountId);
+}
+
 export type PasskeyResult =
   | { status: 'success'; proof: SignInProof }
   | { status: 'cancelled' }

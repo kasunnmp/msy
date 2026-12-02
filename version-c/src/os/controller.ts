@@ -7,7 +7,17 @@ import {
   type OSNotification,
   type RedactedNotification,
 } from './notifications';
-import { redeemProof, type PasskeyProvider, type SignInProof } from './passkey';
+import {
+  bootSessionPass,
+  exchangeRecentPass,
+  issueRecentPass,
+  recentPassValid,
+  redeemProof,
+  startRecentPass,
+  type PasskeyProvider,
+  type RecentPass,
+  type SignInProof,
+} from './passkey';
 import {
   DEFAULT_SETTINGS,
   fullName,
@@ -50,6 +60,9 @@ export interface OSState {
   lockPreviews: Record<string, RedactedNotification[]>;
 }
 
+/** Switching back within this time of leaving skips the passkey. */
+export const RECENT_SWITCH_MS = 5 * 60_000;
+
 export interface ControllerOptions {
   accounts: Account[];
   activeId: string;
@@ -58,6 +71,14 @@ export interface ControllerOptions {
   vault?: SessionVault;
   /** Minimum time the Login loading state stays on screen. */
   loadingMs?: number;
+  /**
+   * Switching back to an account within this time of leaving it skips the
+   * passkey. Only from a signed-in desktop; locking the device ends it.
+   * Default 5 minutes; 0 always asks.
+   */
+  recentSwitchMs?: number;
+  /** Pause before switching back without a passkey, so the desktop can move back first. */
+  resumeDelayMs?: number;
   now?: () => number;
 }
 
@@ -78,6 +99,10 @@ export class OSController {
   private readonly passkey: PasskeyProvider;
   readonly vault: SessionVault;
   private readonly loadingMs: number;
+  private readonly recentSwitchMs: number;
+  private readonly resumeDelayMs: number;
+  /** One per account that signed in with its passkey. Never in UI state. */
+  private recentPasses = new Map<string, RecentPass>();
   private readonly now: () => number;
   private passkeyAbort: AbortController | null = null;
   private nextWindowId = 1;
@@ -88,6 +113,8 @@ export class OSController {
     this.vault = options.vault ?? new SessionVault();
     this.loadingMs = options.loadingMs ?? 750;
     this.now = options.now ?? Date.now;
+    this.recentSwitchMs = options.recentSwitchMs ?? RECENT_SWITCH_MS;
+    this.resumeDelayMs = options.resumeDelayMs ?? 420;
     this.state = {
       accounts: options.accounts,
       activeId: options.activeId,
@@ -105,6 +132,18 @@ export class OSController {
       lockPreviews: {},
     };
     this.startNotifications(options.activeId, null);
+    if (options.activeId) this.recentPasses.set(options.activeId, bootSessionPass(options.activeId));
+  }
+
+  /** True if switching to this account now would skip the passkey. */
+  canSwitchWithoutPasskey(accountId: string): boolean {
+    const pass = this.recentPasses.get(accountId);
+    return !!this.state.activeId && this.recentSwitchMs > 0 && !!pass && recentPassValid(pass, accountId, this.now());
+  }
+
+  /** The device locked: everyone needs their passkey again. */
+  private endRecentPasses() {
+    this.recentPasses.clear();
   }
 
   /* ---------------- notifications ---------------- */
@@ -276,12 +315,14 @@ export class OSController {
   /** "Lock screen": lock the current session and show the default lock screen. */
   async lockScreen() {
     await this.lockActive();
+    this.endRecentPasses();
     this.set({ view: { kind: 'lock', mode: 'default', page: 0 } });
   }
 
   /** "All accounts": lock the current session and open the account grid. */
   async showAllAccounts() {
     await this.lockActive();
+    this.endRecentPasses();
     this.set({ view: { kind: 'lock', mode: 'all', page: 0 } });
   }
 
@@ -294,6 +335,7 @@ export class OSController {
   logOut() {
     const { activeId } = this.state;
     if (activeId) this.vault.discard(activeId);
+    this.endRecentPasses();
     this.stopDemoArrivals();
     const { [activeId ?? '']: _gone, ...lockPreviews } = this.state.lockPreviews;
     this.set({
@@ -317,6 +359,8 @@ export class OSController {
     // Drop the plaintext from UI state first so nothing of it renders while sealing.
     // Locking counts as use: the person was active until now, so lists show them first.
     const now = this.now();
+    const pass = this.recentPasses.get(activeId);
+    if (pass) startRecentPass(pass, now, this.recentSwitchMs);
     this.set({
       accounts: this.state.accounts.map((a) => (a.id === activeId ? { ...a, lastUsedAt: now } : a)),
       activeId: null,
@@ -359,6 +403,7 @@ export class OSController {
     if (view.kind !== 'lock' || activeId === accountId) return;
     if (!this.account(accountId)) return;
     this.vault.discard(accountId);
+    this.recentPasses.delete(accountId);
     const { [accountId]: _removed, ...lockPreviews } = this.state.lockPreviews;
     this.set({
       lockPreviews,
@@ -391,9 +436,26 @@ export class OSController {
     const { activeId } = this.state;
     if (accountId === activeId) return; // The current account is not an action.
     if (!this.account(accountId)) return;
+    // Switching back soon after leaving, from a signed-in desktop: no passkey.
+    if (this.canSwitchWithoutPasskey(accountId)) {
+      const proof = exchangeRecentPass(this.recentPasses.get(accountId)!, accountId, this.now());
+      this.recentPasses.delete(accountId);
+      if (proof) {
+        this.set({ view: { kind: 'passkey', accountId, origin, phase: 'resuming', attempt: 1 }, focusReturn: null, surface: null });
+        void this.resume(accountId, proof);
+        return;
+      }
+    }
     // Close the menu, dropdown or screen that started the switch.
     this.set({ view: { kind: 'passkey', accountId, origin, phase: 'prompt', attempt: 1 }, focusReturn: null, surface: null });
     void this.runPasskey();
+  }
+
+  private async resume(accountId: string, proof: SignInProof) {
+    if (this.resumeDelayMs > 0) await wait(this.resumeDelayMs);
+    const { view } = this.state;
+    if (view.kind !== 'passkey' || view.phase !== 'resuming' || view.accountId !== accountId) return;
+    await this.signIn(accountId, proof);
   }
 
   /** Retry after a failure (clicking the focused avatar again). */
@@ -459,6 +521,8 @@ export class OSController {
     }
 
     const previousId = this.state.activeId ?? this.state.lockedId;
+    const pass = issueRecentPass(proof, accountId);
+    if (pass) this.recentPasses.set(accountId, pass);
 
     // 1. Lock the previous user's session (kept, but sealed).
     if (this.state.activeId && this.state.activeId !== accountId) await this.lockActive();

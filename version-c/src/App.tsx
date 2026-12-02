@@ -19,7 +19,13 @@ function useAnnouncement(): string {
   useEffect(() => {
     const name = (id: string) => fullName(os.account(id)!);
     if (view.kind === 'passkey') {
-      setMessage(view.phase === 'failed' ? `Passkey for ${name(view.accountId)} failed.` : `Requesting passkey for ${name(view.accountId)}.`);
+      setMessage(
+        view.phase === 'failed'
+          ? `Passkey for ${name(view.accountId)} failed.`
+          : view.phase === 'resuming'
+            ? `Signing in as ${name(view.accountId)}.`
+            : `Requesting passkey for ${name(view.accountId)}.`,
+      );
     } else if (view.kind === 'loading') {
       setMessage(`Signing in as ${name(view.accountId)}.`);
     } else if (view.kind === 'lock') {

@@ -16,6 +16,7 @@ import './styles.css';
  *   ?unread=1          show unread counts for other accounts
  *   ?incoming=0        no scripted incoming notifications
  *   ?passkey=webauthn  real platform passkey prompt (needs an auth server)
+ *   ?recent=5          minutes after leaving in which switching back skips the passkey (0 = always ask)
  */
 const params = new URLSearchParams(location.search);
 const count = Number(params.get('accounts') ?? 10);
@@ -31,8 +32,11 @@ const passkey: PasskeyProvider =
       })
     : new SimulatedPasskeyProvider();
 
+const recentMinutes = Number(params.get('recent') ?? 5);
+
 const os = new OSController({
   accounts,
+  recentSwitchMs: (Number.isFinite(recentMinutes) && recentMinutes >= 0 ? recentMinutes : 5) * 60_000,
   activeId: accounts[0].id,
   passkey,
   settings: {

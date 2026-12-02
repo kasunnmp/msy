@@ -35,6 +35,11 @@ URL parameters for testing:
 | `?unread=1` | Show unread counts for other accounts |
 | `?incoming=0` | No scripted incoming notifications |
 | `?passkey=webauthn` | Real platform passkey prompt (needs an auth server) |
+| `?recent=5` | Minutes after leaving an account in which switching back skips the passkey (default 5, `0` always asks) |
+
+### Switching back without the passkey
+
+If someone switches back to their own account within 5 minutes of leaving it, from a signed-in desktop, the passkey is not asked again. After 5 minutes it is. The pass is issued only from a real passkey sign-in, used once, and dropped whenever the device locks (Lock screen, All accounts, Log out), so a locked device always asks for the passkey. See `RecentPass` in `src/os/passkey.ts`.
 
 ## Deploy (Vercel)
 

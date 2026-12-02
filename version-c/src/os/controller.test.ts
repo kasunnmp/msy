@@ -5,11 +5,22 @@ import { SessionVault } from './vault';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-function setup(count = 4) {
+/** By default every switch asks for the passkey (recentSwitchMs: 0); the recent-switch tests opt in. */
+function setup(count = 4, recentSwitchMs = 0) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
-  const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0, settings: { incomingNotifications: false } });
-  return { os, passkey };
+  let offset = 0;
+  const os = new OSController({
+    accounts,
+    activeId: 'daniel',
+    passkey,
+    loadingMs: 0,
+    resumeDelayMs: 0,
+    recentSwitchMs,
+    now: () => Date.now() + offset,
+    settings: { incomingNotifications: false },
+  });
+  return { os, passkey, advance: (ms: number) => (offset += ms) };
 }
 
 async function approve(passkey: SimulatedPasskeyProvider) {
@@ -238,7 +249,7 @@ describe('notifications follow the person', () => {
   const setupN = () => {
     const accounts = seedAccounts(3, 1_000_000);
     const passkey = new SimulatedPasskeyProvider();
-    const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0, settings: { incomingNotifications: false } });
+    const os = new OSController({ accounts, activeId: 'daniel', passkey, loadingMs: 0, recentSwitchMs: 0, settings: { incomingNotifications: false } });
     return { os, passkey };
   };
 
@@ -304,5 +315,85 @@ describe('notifications follow the person', () => {
     os.hideLive('new-1');
     expect(os.getState().live).toEqual([]);
     expect(os.getState().notifications[0].id).toBe('new-1');
+  });
+});
+
+describe('switching back within 5 minutes', () => {
+  const FIVE_MIN = 5 * 60_000;
+  const statusBar = { kind: 'status-bar' } as const;
+
+  async function danielToHayden(os: OSController, passkey: SimulatedPasskeyProvider) {
+    os.selectAccount('hayden', statusBar);
+    await approve(passkey);
+    expect(os.getState().activeId).toBe('hayden');
+  }
+
+  it('skips the passkey when switching back within 5 minutes of leaving, and restores the session', async () => {
+    const { os, passkey, advance } = setup(4, FIVE_MIN);
+    os.openApp('mail');
+    const aWindows = os.getState().windows;
+    await danielToHayden(os, passkey);
+    advance(FIVE_MIN - 1000);
+    expect(os.canSwitchWithoutPasskey('daniel')).toBe(true);
+    os.selectAccount('daniel', statusBar);
+    expect(os.getState().view).toMatchObject({ kind: 'passkey', phase: 'resuming' });
+    for (let i = 0; i < 10; i++) await flush();
+    expect(passkey.pending).toBeNull();
+    expect(os.getState().activeId).toBe('daniel');
+    expect(os.getState().windows).toEqual(aWindows);
+  });
+
+  it('works both ways, for anyone who signed in with their passkey', async () => {
+    const { os, passkey, advance } = setup(4, FIVE_MIN);
+    await danielToHayden(os, passkey);
+    os.selectAccount('daniel', statusBar);
+    for (let i = 0; i < 10; i++) await flush();
+    advance(60_000);
+    os.selectAccount('hayden', statusBar);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(passkey.pending).toBeNull();
+    expect(os.getState().activeId).toBe('hayden');
+  });
+
+  it('asks for the passkey after 5 minutes', async () => {
+    const { os, passkey, advance } = setup(4, FIVE_MIN);
+    await danielToHayden(os, passkey);
+    advance(FIVE_MIN + 1);
+    expect(os.canSwitchWithoutPasskey('daniel')).toBe(false);
+    os.selectAccount('daniel', statusBar);
+    await flush();
+    expect(os.getState().view).toMatchObject({ kind: 'passkey', phase: 'prompt' });
+    expect(passkey.pending?.account.id).toBe('daniel');
+  });
+
+  it('never for someone who has not signed in on this device', async () => {
+    const { os, passkey } = setup(4, FIVE_MIN);
+    expect(os.canSwitchWithoutPasskey('melisa')).toBe(false);
+    os.selectAccount('melisa', statusBar);
+    await flush();
+    expect(passkey.pending?.account.id).toBe('melisa');
+  });
+
+  it('locking the device ends it: Lock screen, All accounts and Log out', async () => {
+    for (const lock of ['lockScreen', 'showAllAccounts', 'logOut'] as const) {
+      const { os, passkey } = setup(4, FIVE_MIN);
+      await danielToHayden(os, passkey);
+      await os[lock]();
+      // Even after someone signs in again, Daniel needs his passkey.
+      os.selectAccount('melisa', { kind: 'lock', mode: 'all' });
+      await approve(passkey);
+      expect(os.getState().activeId).toBe('melisa');
+      expect(os.canSwitchWithoutPasskey('daniel')).toBe(false);
+    }
+  });
+
+  it('is used once: the pass from a passkey-free switch is replaced by a new one', async () => {
+    const { os, passkey } = setup(4, FIVE_MIN);
+    await danielToHayden(os, passkey);
+    os.selectAccount('daniel', statusBar);
+    for (let i = 0; i < 10; i++) await flush();
+    // Daniel is active again; his new pass only starts counting when he leaves.
+    expect(os.canSwitchWithoutPasskey('daniel')).toBe(false);
+    expect(os.canSwitchWithoutPasskey('hayden')).toBe(true);
   });
 });

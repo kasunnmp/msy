@@ -6,7 +6,7 @@ import { OSContext } from './os/context';
 import { OSController } from './os/controller';
 import { SimulatedPasskeyProvider } from './os/passkey';
 
-function renderOS({ count = 4, unread = false } = {}) {
+function renderOS({ count = 4, unread = false, recentSwitchMs = 0 } = {}) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
   const os = new OSController({
@@ -14,6 +14,8 @@ function renderOS({ count = 4, unread = false } = {}) {
     activeId: 'daniel',
     passkey,
     loadingMs: 0,
+    resumeDelayMs: 0,
+    recentSwitchMs,
     settings: { showUnreadCounts: unread, incomingNotifications: false },
   });
   const user = userEvent.setup();
@@ -234,6 +236,23 @@ describe('switch animation', () => {
     expect(document.querySelector('.switch-card')).toBeNull();
     await usePasskey(user);
     expect(host('arrive')).toBeNull();
+  });
+});
+
+describe('switching back within 5 minutes', () => {
+  it('goes straight back to the previous account, with no passkey prompt', async () => {
+    const { user, os } = renderOS({ recentSwitchMs: 5 * 60_000 });
+    act(() => os.openApp('mail'));
+    await user.type(screen.getByRole('textbox', { name: 'Mail notes' }), 'draft');
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Hayden Clarke, Revox' }));
+    await usePasskey(user);
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Daniel Ross, Revox, signed in' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(os.getState().activeId).toBe('daniel'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Mail notes' })).toHaveValue('draft');
   });
 });
 
