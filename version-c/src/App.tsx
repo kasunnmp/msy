@@ -9,7 +9,7 @@ import { Desktop } from './screens/Desktop';
 import { FocusedAccountScreen } from './screens/FocusedAccountScreen';
 import { LockScreen } from './screens/LockScreen';
 import { SessionScreen } from './screens/SessionScreen';
-import { SwitchBackdrop, SwitchHost, useSwitchStage, type SwitchStage } from './screens/SwitchStage';
+import { SwitchBackdrop, SwitchHost, useSwitchBorder, useSwitchStage, type SwitchStage } from './screens/SwitchStage';
 
 function useAnnouncement(): string {
   const [state, os] = useOS();
@@ -60,6 +60,7 @@ export function App({ passkey }: { passkey: unknown }) {
   const [state] = useOS();
   const announcement = useAnnouncement();
   const stage = useSwitchStage(state);
+  useSwitchBorder();
   const previous = useRef<View['kind'] | null>(null);
   const prevKind = previous.current;
   useEffect(() => {

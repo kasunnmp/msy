@@ -2527,8 +2527,10 @@ button.account-tile:hover {
    backdrop-filter, and their inner glass is off. The browser then draws each
    card once and only moves it, instead of re-blurring the screen every frame. */
 :root {
-  --switch-scale: 0.88;
-  --switch-radius: 26px;
+  /* Set from the window size (useSwitchBorder) so the dark border is 8px on every side. */
+  --switch-sx: 0.9875;
+  --switch-sy: 0.98;
+  --switch-radius: 18px;
   /* Fast start, long soft landing. */
   --switch-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --switch-blur: 36px;
@@ -2551,7 +2553,7 @@ button.account-tile:hover {
   inset: 0;
   overflow: hidden;
   border-radius: var(--switch-radius);
-  transform: scale(var(--switch-scale));
+  transform: scale(var(--switch-sx), var(--switch-sy));
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
   pointer-events: none;
   will-change: transform;
@@ -2587,7 +2589,7 @@ button.account-tile:hover {
 }
 
 .switch-card--out {
-  transform: translateX(-100%) scale(var(--switch-scale));
+  transform: translateX(-100%) scale(var(--switch-sx), var(--switch-sy));
   animation: switch-out var(--switch-swap-ms) var(--switch-ease);
 }
 
@@ -2629,19 +2631,19 @@ button.account-tile:hover {
 
 @keyframes switch-out {
   from {
-    transform: scale(var(--switch-scale));
+    transform: scale(var(--switch-sx), var(--switch-sy));
   }
 }
 
 @keyframes switch-in {
   from {
-    transform: translateX(100%) scale(var(--switch-scale));
+    transform: translateX(100%) scale(var(--switch-sx), var(--switch-sy));
   }
 }
 
 @keyframes switch-arrive {
   from {
-    transform: scale(var(--switch-scale));
+    transform: scale(var(--switch-sx), var(--switch-sy));
     border-radius: var(--switch-radius);
   }
   to {

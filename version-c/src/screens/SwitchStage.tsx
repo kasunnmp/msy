@@ -28,6 +28,24 @@ export interface SwitchStage {
   from: { accountId: string; windows: AppWindow[] } | null;
 }
 
+/** Dark border around the desktop while it is moved back. */
+export const SWITCH_BORDER_PX = 8;
+
+/** Keeps the moved-back desktop exactly SWITCH_BORDER_PX from every screen edge. */
+export function useSwitchBorder() {
+  useEffect(() => {
+    const update = () => {
+      const { innerWidth: w, innerHeight: h } = window;
+      const root = document.documentElement.style;
+      root.setProperty('--switch-sx', String((w - 2 * SWITCH_BORDER_PX) / w));
+      root.setProperty('--switch-sy', String((h - 2 * SWITCH_BORDER_PX) / h));
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+}
+
 /** Matches the CSS durations. */
 export const SWITCH_ARRIVE_MS = 460;
 
