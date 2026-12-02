@@ -29,7 +29,7 @@ export interface SwitchStage {
 }
 
 /** Dark border around the desktop while it is moved back. */
-export const SWITCH_BORDER_PX = 8;
+export const SWITCH_BORDER_PX = 16;
 
 /** Keeps the moved-back desktop exactly SWITCH_BORDER_PX from every screen edge. */
 export function useSwitchBorder() {

@@ -2527,9 +2527,9 @@ button.account-tile:hover {
    backdrop-filter, and their inner glass is off. The browser then draws each
    card once and only moves it, instead of re-blurring the screen every frame. */
 :root {
-  /* Set from the window size (useSwitchBorder) so the dark border is 8px on every side. */
-  --switch-sx: 0.9875;
-  --switch-sy: 0.98;
+  /* Set from the window size (useSwitchBorder) so the dark border is 16px on every side. */
+  --switch-sx: 0.975;
+  --switch-sy: 0.96;
   --switch-radius: 18px;
   /* Fast start, long soft landing. */
   --switch-ease: cubic-bezier(0.22, 1, 0.36, 1);
