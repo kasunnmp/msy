@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccountTile } from '../components/AccountTile';
 import { Fog } from '../components/Backdrop';
 import { useOS } from '../os/context';
@@ -11,8 +11,10 @@ import { Desktop } from './Desktop';
  *
  *   recede  The current desktop scales down and moves back, leaving a dark border
  *           around it, and fogs over. The passkey is requested on top.
- *   swap    Passkey accepted: the current desktop slides out to the left and the
- *           new person's desktop slides in from the right, to the same place.
+ *   swap    Passkey accepted: the current desktop moves back a further 12px, then
+ *           slides out to one side while the new person's desktop slides in from
+ *           the other, to the same place. Each desktop comes back from the side it
+ *           left by; a new sign-in comes from the right.
  *   arrive  Signed in: the new desktop scales up to fill the screen and the fog lifts.
  *   return  Passkey cancelled: the current desktop scales back up.
  *
@@ -24,8 +26,10 @@ export type SwitchPhase = 'recede' | 'swap' | 'arrive' | 'return';
 export interface SwitchStage {
   phase: SwitchPhase;
   toId: string;
-  /** Switching to a signed-in account: it comes back in from the left. */
+  /** The new desktop comes in from the left (and the current one leaves to the right). */
   back: boolean;
+  /** Who is being left (kept after `from` is dropped, to remember their side). */
+  fromId: string;
   /** The desktop being left. Held only until the new one arrives. */
   from: { accountId: string; windows: AppWindow[] } | null;
 }
@@ -57,6 +61,12 @@ export const SWITCH_ARRIVE_MS = 460;
 
 export function useSwitchStage(state: OSState): SwitchStage | null {
   const [stage, setStage] = useState<SwitchStage | null>(null);
+  /**
+   * The desktops sit side by side: each remembers the side it left by, and comes
+   * back in from that side. A new sign-in comes from the right; a signed-in
+   * session with no remembered side (locked from the lock screen) from the left.
+   */
+  const exitedTo = useRef(new Map<string, 'left' | 'right'>());
   const view = state.view;
 
   let next = stage;
@@ -69,7 +79,8 @@ export function useSwitchStage(state: OSState): SwitchStage | null {
         ? {
             phase: 'recede',
             toId: view.accountId,
-            back: state.keptIds.includes(view.accountId),
+            fromId: state.activeId!,
+            back: state.keptIds.includes(view.accountId) && (exitedTo.current.get(view.accountId) ?? 'left') === 'left',
             from: { accountId: state.activeId!, windows: state.windows },
           }
         : null;
@@ -85,6 +96,15 @@ export function useSwitchStage(state: OSState): SwitchStage | null {
   }
   // Derived from the previous render (React's "adjust state on prop change" pattern).
   if (next !== stage) setStage(next);
+
+  // The desktop being left goes out on the side opposite to where the new one comes in.
+  // (Also on arrive: a quick sign-in can skip the swap render.)
+  const switched = next && (next.phase === 'swap' || next.phase === 'arrive') ? next : null;
+  useEffect(() => {
+    if (!switched) return;
+    exitedTo.current.set(switched.fromId, switched.back ? 'right' : 'left');
+    exitedTo.current.delete(switched.toId);
+  }, [switched]);
 
   const settling = next?.phase === 'arrive' || next?.phase === 'return';
   useEffect(() => {

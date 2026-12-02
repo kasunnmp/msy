@@ -244,6 +244,24 @@ describe('switch animation', () => {
     expect(card('out')).toHaveClass('is-back');
   });
 
+  it('each desktop comes back from the side it left by', async () => {
+    const { user } = renderOS({ loadingMs: 300 });
+    const switchTo = async (name: RegExp) => {
+      await user.click(trigger());
+      await user.click(screen.getByRole('menuitem', { name }));
+      await user.click(await screen.findByRole('button', { name: 'Use passkey' }));
+      await waitFor(() => expect(card('in')).not.toBeNull());
+      const fromLeft = card('in')!.classList.contains('is-back');
+      await waitFor(() => expect(screen.getByRole('main', { name: /desktop/ })).toBeInTheDocument());
+      return fromLeft ? 'left' : 'right';
+    };
+    expect(await switchTo(/^Switch to Hayden/)).toBe('right'); // new: from the right, Daniel leaves left
+    expect(await switchTo(/^Switch to Daniel/)).toBe('left'); // Daniel comes back from the left, Hayden leaves right
+    expect(await switchTo(/^Switch to Hayden/)).toBe('right'); // Hayden comes back from the right
+    expect(await switchTo(/^Switch to Melisa/)).toBe('right'); // new again: from the right, Hayden leaves left
+    expect(await switchTo(/^Switch to Daniel/)).toBe('left'); // Daniel left to the left earlier
+  });
+
   it('cancel scales the same desktop back up', async () => {
     const { user, os } = renderOS();
     await user.click(trigger());
