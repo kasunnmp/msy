@@ -38,11 +38,9 @@ export function AppWindowView({ win, ownerName, onFocus, onMove, onClose, onText
         <button type="button" className="app-window__close" aria-label={`Close ${win.title}`} onClick={onClose} />
         <h2 className="app-window__title">{win.title}</h2>
       </div>
-      <label className="visually-hidden" htmlFor={`${win.id}-text`}>
-        {win.title} notes
-      </label>
+      {/* Labelled directly (no id): background copies of the desktop must not repeat ids. */}
       <textarea
-        id={`${win.id}-text`}
+        aria-label={`${win.title} notes`}
         className="app-window__body"
         value={win.text}
         placeholder={`${ownerName}'s ${win.title.toLowerCase()} notes…`}

@@ -5,7 +5,7 @@ import { AccountMenu, AccountNameTrigger } from './AccountSwitcher';
 import { ActionHubPanel, QuickSettingsPanel } from './StatusPanels';
 import { formatDayMonth, formatTime, useNow } from './useNow';
 
-export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void; accountId?: string }>(function StatusBar({ onPower, accountId }, powerRef) {
+export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void; accountId?: string; background?: boolean }>(function StatusBar({ onPower, accountId, background = false }, powerRef) {
   const [state, os] = useOS();
   const now = useNow();
   const settingsRef = useRef<HTMLButtonElement>(null);
@@ -14,7 +14,8 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void; ac
   const accountRef = useRef<HTMLButtonElement>(null);
 
   const account = os.account(accountId ?? state.activeId);
-  const surface = state.surface;
+  // A background copy (switch animation) shows no menus or panels.
+  const surface = background ? null : state.surface;
   const menuOpen = surface === 'account-menu';
 
   // Bell badge: unviewed standard + unresolved priority notifications. Rings when one arrives.

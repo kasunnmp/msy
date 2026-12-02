@@ -50,7 +50,7 @@ export function Desktop({ entering: enteringProp = false, returningFromSession =
     <>
       <Wallpaper account={owner} />
       <div className={entering ? 'desktop__layer desktop__layer--enter' : 'desktop__layer'}>
-        <StatusBar ref={powerRef} accountId={owner.id} onPower={() => os.openSessionScreen()} />
+        <StatusBar ref={powerRef} accountId={owner.id} background={background} onPower={() => os.openSessionScreen()} />
         <div className="desktop__windows">
           {shownWindows.map((w) => (
             <AppWindowView
