@@ -17,7 +17,7 @@ interface TriggerProps {
   onClick: () => void;
 }
 
-/** The current person (avatar, first name, chevron), left end of the Status Bar. */
+/** The current person (avatar and first name), left end of the Status Bar. */
 export const AccountNameTrigger = forwardRef<HTMLButtonElement, TriggerProps>(function AccountNameTrigger({ account, open, onClick }, ref) {
   return (
     <button
@@ -35,7 +35,6 @@ export const AccountNameTrigger = forwardRef<HTMLButtonElement, TriggerProps>(fu
       <span className="account-trigger-d__name" aria-hidden="true">
         {account.firstName}
       </span>
-      <img className="account-trigger-d__chevron" src={assets.icon.caretDown} alt="" aria-hidden="true" width={16} height={16} />
     </button>
   );
 });

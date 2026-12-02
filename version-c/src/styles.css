@@ -1324,7 +1324,7 @@ button.account-tile:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px 5px;
+  padding: 4px 10px 4px 5px;
   border-radius: 99px;
   color: #fff;
   transition: background-color 120ms ease;
@@ -1346,15 +1346,6 @@ button.account-tile:hover {
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
-}
-
-.account-trigger-d__chevron {
-  filter: brightness(0) invert(1);
-  transition: transform var(--qs-duration) var(--qs-ease);
-}
-
-.account-trigger-d.is-open .account-trigger-d__chevron {
-  transform: rotate(180deg);
 }
 
 /* Status Bar surfaces */
