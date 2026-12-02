@@ -29,7 +29,7 @@ export interface SwitchStage {
 }
 
 /** Matches the CSS durations. */
-export const SWITCH_ARRIVE_MS = 650;
+export const SWITCH_ARRIVE_MS = 460;
 
 export function useSwitchStage(state: OSState): SwitchStage | null {
   const [stage, setStage] = useState<SwitchStage | null>(null);
@@ -65,12 +65,21 @@ export function useSwitchStage(state: OSState): SwitchStage | null {
   return next;
 }
 
-/** One desktop in the switch: scaled, rounded and fogged. Never interactive. */
+/** A blurred, fogged copy of a desktop. Drawn once, then only moved or faded. */
+function Veil({ accountId, windows }: { accountId: string; windows?: AppWindow[] }) {
+  return (
+    <div className="switch-veil" aria-hidden="true" {...{ inert: '' }}>
+      <Desktop background accountId={accountId} windows={windows} />
+      <Fog />
+    </div>
+  );
+}
+
+/** One desktop in the switch: scaled and rounded. Never interactive. */
 function SwitchCard({ className, children }: { className: string; children: ReactNode }) {
   return (
     <div className={`switch-card ${className}`} aria-hidden="true" {...{ inert: '' }}>
       {children}
-      <Fog />
     </div>
   );
 }
@@ -80,9 +89,11 @@ export function SwitchBackdrop({ stage }: { stage: SwitchStage }) {
   const [state] = useOS();
   const { from } = stage;
   if (stage.phase === 'recede' && from) {
+    // The sharp desktop, with its blurred copy fading in on top.
     return (
       <SwitchCard className="switch-card--recede">
         <Desktop background accountId={from.accountId} windows={from.windows} />
+        <Veil accountId={from.accountId} windows={from.windows} />
       </SwitchCard>
     );
   }
@@ -91,11 +102,11 @@ export function SwitchBackdrop({ stage }: { stage: SwitchStage }) {
       <>
         {from && (
           <SwitchCard className="switch-card--out">
-            <Desktop background accountId={from.accountId} windows={from.windows} />
+            <Veil accountId={from.accountId} windows={from.windows} />
           </SwitchCard>
         )}
         <SwitchCard className="switch-card--in">
-          <Desktop background accountId={stage.toId} windows={state.windows} />
+          <Veil accountId={stage.toId} windows={state.windows} />
         </SwitchCard>
       </>
     );
@@ -105,14 +116,16 @@ export function SwitchBackdrop({ stage }: { stage: SwitchStage }) {
 
 /** The signed-in desktop, which scales up into place while the fog lifts. */
 export function SwitchHost({ stage, children }: { stage: SwitchStage | null; children: ReactNode }) {
-  const [, os] = useOS();
+  const [state, os] = useOS();
   const settling = stage && (stage.phase === 'arrive' || stage.phase === 'return') ? stage.phase : null;
   const account = settling === 'arrive' ? os.account(stage!.toId) : undefined;
   return (
     <>
       <div className={`switch-host${settling ? ` switch-host--${settling}` : ''}`}>
         {children}
-        {settling && <Fog />}
+        {/* The fog: a blurred copy of this desktop that fades out. It is drawn once
+            and only faded, which is much cheaper than re-blurring every frame. */}
+        {settling && state.activeId && <Veil accountId={state.activeId} />}
       </div>
       {account && (
         <div className="focused-account__content switch-tile--leaving" aria-hidden="true">

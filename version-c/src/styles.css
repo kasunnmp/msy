@@ -2522,15 +2522,19 @@ button.account-tile:hover {
    recede: the desktop scales down and back, leaving a dark border, and fogs over.
    swap:   the old desktop slides out left; the new one slides in from the right.
    arrive: the new desktop scales up into place and the fog lifts.
-   Only transforms animate on the desktops (opacity or filter on an ancestor
-   would switch off the glass blur inside them); the fog layers fade themselves. */
+
+   Smoothness: the moving desktops are blurred with a plain filter, not
+   backdrop-filter, and their inner glass is off. The browser then draws each
+   card once and only moves it, instead of re-blurring the screen every frame. */
 :root {
-  --switch-scale: 0.86;
-  --switch-radius: 28px;
-  --switch-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --switch-recede-ms: 600ms;
-  --switch-swap-ms: 700ms;
-  --switch-arrive-ms: 650ms;
+  --switch-scale: 0.88;
+  --switch-radius: 26px;
+  /* Fast start, long soft landing. */
+  --switch-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --switch-blur: 36px;
+  --switch-recede-ms: 420ms;
+  --switch-swap-ms: 480ms;
+  --switch-arrive-ms: 460ms;
 }
 
 .os {
@@ -2550,14 +2554,36 @@ button.account-tile:hover {
   transform: scale(var(--switch-scale));
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
   pointer-events: none;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* The desktop inside a card or veil: blurred once (zoomed a touch so the blur has no dark edge). */
+.switch-veil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.switch-veil > .screen {
+  filter: blur(var(--switch-blur));
+  transform: scale(1.06);
+}
+
+/* No glass inside the blurred copies: it would be invisible, and costly. */
+.switch-card *,
+.switch-veil * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .switch-card--recede {
   animation: switch-recede var(--switch-recede-ms) var(--switch-ease);
 }
 
-.switch-card--recede > .fog > * {
-  animation: fade-in var(--switch-recede-ms) ease;
+.switch-card--recede > .switch-veil {
+  animation: fade-in var(--switch-recede-ms) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .switch-card--out {
@@ -2572,17 +2598,25 @@ button.account-tile:hover {
 .switch-host--arrive,
 .switch-host--return {
   overflow: hidden;
+  will-change: transform;
   animation: switch-arrive var(--switch-arrive-ms) var(--switch-ease);
 }
 
-.switch-host--arrive > .fog > *,
-.switch-host--return > .fog > * {
-  animation: fade-out var(--switch-arrive-ms) ease both;
+.switch-host > .switch-veil {
+  animation: fade-out var(--switch-arrive-ms) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* While it scales, the desktop's own glass is off (the veil covers it); it
+   comes back as the desktop lands. Re-blurring it every frame is what stutters. */
+.switch-host--arrive > :not(.switch-veil) *,
+.switch-host--return > :not(.switch-veil) * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .switch-tile--leaving {
   pointer-events: none;
-  animation: fade-out 220ms ease both;
+  animation: fade-out 160ms ease-out both;
 }
 
 @keyframes switch-recede {
@@ -2618,13 +2652,12 @@ button.account-tile:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .switch-card--recede,
-  .switch-card--recede > .fog > *,
+  .switch-card--recede > .switch-veil,
   .switch-card--out,
   .switch-card--in,
   .switch-host--arrive,
   .switch-host--return,
-  .switch-host--arrive > .fog > *,
-  .switch-host--return > .fog > *,
+  .switch-host > .switch-veil,
   .switch-tile--leaving {
     animation-duration: 1ms;
   }

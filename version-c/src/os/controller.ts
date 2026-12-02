@@ -86,7 +86,7 @@ export class OSController {
   constructor(options: ControllerOptions) {
     this.passkey = options.passkey;
     this.vault = options.vault ?? new SessionVault();
-    this.loadingMs = options.loadingMs ?? 1100;
+    this.loadingMs = options.loadingMs ?? 750;
     this.now = options.now ?? Date.now;
     this.state = {
       accounts: options.accounts,
