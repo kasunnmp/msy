@@ -86,7 +86,7 @@ export class OSController {
   constructor(options: ControllerOptions) {
     this.passkey = options.passkey;
     this.vault = options.vault ?? new SessionVault();
-    this.loadingMs = options.loadingMs ?? 900;
+    this.loadingMs = options.loadingMs ?? 1100;
     this.now = options.now ?? Date.now;
     this.state = {
       accounts: options.accounts,
@@ -463,14 +463,15 @@ export class OSController {
     // 1. Lock the previous user's session (kept, but sealed).
     if (this.state.activeId && this.state.activeId !== accountId) await this.lockActive();
 
-    // 2. Login loading state with the new user's avatar, name and wallpaper.
-    this.set({ view: { kind: 'loading', accountId } });
+    // 2. Restore the kept session, or start a fresh one. The proof is redeemed,
+    //    so the new person's windows may show while their desktop slides in.
     const started = this.now();
-
-    // 3. Restore the kept session, or start a fresh one.
     const restored = this.vault.has(accountId);
     const snapshot = restored ? await this.vault.open(accountId, proof) : { windows: [] };
     this.startNotifications(accountId, restored ? snapshot : null);
+
+    // 3. Login loading state with the new user's avatar, name and desktop.
+    this.set({ view: { kind: 'loading', accountId }, windows: snapshot.windows });
     const { [accountId]: _unlocked, ...lockPreviews } = this.state.lockPreviews;
     const remaining = this.loadingMs - (this.now() - started);
     if (remaining > 0) await wait(remaining);

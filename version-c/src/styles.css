@@ -2517,3 +2517,115 @@ button.account-tile:hover {
 .status-panel__clear {
   margin-top: 8px;
 }
+
+/* ---------------- Account switch animation ----------------
+   recede: the desktop scales down and back, leaving a dark border, and fogs over.
+   swap:   the old desktop slides out left; the new one slides in from the right.
+   arrive: the new desktop scales up into place and the fog lifts.
+   Only transforms animate on the desktops (opacity or filter on an ancestor
+   would switch off the glass blur inside them); the fog layers fade themselves. */
+:root {
+  --switch-scale: 0.86;
+  --switch-radius: 28px;
+  --switch-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --switch-recede-ms: 600ms;
+  --switch-swap-ms: 700ms;
+  --switch-arrive-ms: 650ms;
+}
+
+.os {
+  background: #000;
+}
+
+.switch-host {
+  position: absolute;
+  inset: 0;
+}
+
+.switch-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--switch-radius);
+  transform: scale(var(--switch-scale));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.switch-card--recede {
+  animation: switch-recede var(--switch-recede-ms) var(--switch-ease);
+}
+
+.switch-card--recede > .fog > * {
+  animation: fade-in var(--switch-recede-ms) ease;
+}
+
+.switch-card--out {
+  transform: translateX(-100%) scale(var(--switch-scale));
+  animation: switch-out var(--switch-swap-ms) var(--switch-ease);
+}
+
+.switch-card--in {
+  animation: switch-in var(--switch-swap-ms) var(--switch-ease);
+}
+
+.switch-host--arrive,
+.switch-host--return {
+  overflow: hidden;
+  animation: switch-arrive var(--switch-arrive-ms) var(--switch-ease);
+}
+
+.switch-host--arrive > .fog > *,
+.switch-host--return > .fog > * {
+  animation: fade-out var(--switch-arrive-ms) ease both;
+}
+
+.switch-tile--leaving {
+  pointer-events: none;
+  animation: fade-out 220ms ease both;
+}
+
+@keyframes switch-recede {
+  from {
+    transform: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@keyframes switch-out {
+  from {
+    transform: scale(var(--switch-scale));
+  }
+}
+
+@keyframes switch-in {
+  from {
+    transform: translateX(100%) scale(var(--switch-scale));
+  }
+}
+
+@keyframes switch-arrive {
+  from {
+    transform: scale(var(--switch-scale));
+    border-radius: var(--switch-radius);
+  }
+  to {
+    transform: none;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-card--recede,
+  .switch-card--recede > .fog > *,
+  .switch-card--out,
+  .switch-card--in,
+  .switch-host--arrive,
+  .switch-host--return,
+  .switch-host--arrive > .fog > *,
+  .switch-host--return > .fog > *,
+  .switch-tile--leaving {
+    animation-duration: 1ms;
+  }
+}

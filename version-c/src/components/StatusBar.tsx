@@ -5,7 +5,7 @@ import { AccountMenu, AccountNameTrigger } from './AccountSwitcher';
 import { ActionHubPanel, QuickSettingsPanel } from './StatusPanels';
 import { formatDayMonth, formatTime, useNow } from './useNow';
 
-export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(function StatusBar({ onPower }, powerRef) {
+export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void; accountId?: string }>(function StatusBar({ onPower, accountId }, powerRef) {
   const [state, os] = useOS();
   const now = useNow();
   const settingsRef = useRef<HTMLButtonElement>(null);
@@ -13,7 +13,7 @@ export const StatusBar = forwardRef<HTMLButtonElement, { onPower: () => void }>(
   const alertsRef = useRef<HTMLButtonElement>(null);
   const accountRef = useRef<HTMLButtonElement>(null);
 
-  const account = os.account(state.activeId);
+  const account = os.account(accountId ?? state.activeId);
   const surface = state.surface;
   const menuOpen = surface === 'account-menu';
 

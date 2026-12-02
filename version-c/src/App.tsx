@@ -9,6 +9,7 @@ import { Desktop } from './screens/Desktop';
 import { FocusedAccountScreen } from './screens/FocusedAccountScreen';
 import { LockScreen } from './screens/LockScreen';
 import { SessionScreen } from './screens/SessionScreen';
+import { SwitchBackdrop, SwitchHost, useSwitchStage, type SwitchStage } from './screens/SwitchStage';
 
 function useAnnouncement(): string {
   const [state, os] = useOS();
@@ -29,17 +30,21 @@ function useAnnouncement(): string {
   return message;
 }
 
-function Screen({ view, previous }: { view: View; previous: View['kind'] | null }) {
+function Screen({ view, previous, stage }: { view: View; previous: View['kind'] | null; stage: SwitchStage | null }) {
   switch (view.kind) {
     case 'desktop':
-      return <Desktop returningFromSession={previous === 'session'} entering={previous === 'loading'} />;
+      return (
+        <SwitchHost stage={stage}>
+          <Desktop returningFromSession={previous === 'session'} entering={previous === 'loading' && !stage} />
+        </SwitchHost>
+      );
     case 'session':
       return <SessionScreen />;
     case 'lock':
       return <LockScreen mode={view.mode} page={view.page} />;
     case 'passkey':
     case 'loading':
-      return <FocusedAccountScreen />;
+      return <FocusedAccountScreen stage={stage ? <SwitchBackdrop stage={stage} /> : undefined} />;
     case 'add-account':
       return <AddAccountScreen />;
   }
@@ -48,6 +53,7 @@ function Screen({ view, previous }: { view: View; previous: View['kind'] | null 
 export function App({ passkey }: { passkey: unknown }) {
   const [state] = useOS();
   const announcement = useAnnouncement();
+  const stage = useSwitchStage(state);
   const previous = useRef<View['kind'] | null>(null);
   const prevKind = previous.current;
   useEffect(() => {
@@ -56,7 +62,7 @@ export function App({ passkey }: { passkey: unknown }) {
 
   return (
     <div className="os">
-      <Screen view={state.view} previous={prevKind} />
+      <Screen view={state.view} previous={prevKind} stage={stage} />
       <ToastView />
       {passkey instanceof SimulatedPasskeyProvider && <SimulatedPasskeyDialog provider={passkey} />}
       <div className="visually-hidden" role="status" aria-live="polite">

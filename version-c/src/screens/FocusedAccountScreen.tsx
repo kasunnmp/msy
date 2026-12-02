@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { AccountTile } from '../components/AccountTile';
 import { Fog, Wallpaper } from '../components/Backdrop';
 import { BackIconButton } from '../components/Buttons';
@@ -11,7 +11,7 @@ import { Desktop } from './Desktop';
  * (or the locked person's wallpaper). Used while the passkey prompt is up and,
  * after it succeeds, as the Login loading state for the new person.
  */
-export function FocusedAccountScreen() {
+export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
   const [state, os] = useOS();
   const view = state.view;
   const contentRef = useRef<HTMLDivElement>(null);
@@ -41,10 +41,14 @@ export function FocusedAccountScreen() {
   const wallpaperOwner = loading ? account : os.account(state.lockedId) ?? account;
 
   return (
-    <main className="screen focused-account" aria-label={loading ? `Signing in as ${description}` : `Passkey for ${description}`} aria-busy={!failed}>
+    <main className={`screen focused-account${stage ? ' focused-account--stage' : ''}`} aria-label={loading ? `Signing in as ${description}` : `Passkey for ${description}`} aria-busy={!failed}>
       {/* Same stacking context as the Fog, so its blend and blur apply to it. */}
-      {fogDesktop ? <Desktop background /> : <Wallpaper account={wallpaperOwner} />}
-      <Fog />
+      {stage ?? (
+        <>
+          {fogDesktop ? <Desktop background /> : <Wallpaper account={wallpaperOwner} />}
+          <Fog />
+        </>
+      )}
         <div className="focused-account__content" ref={contentRef}>
           {failed ? (
             <AccountTile

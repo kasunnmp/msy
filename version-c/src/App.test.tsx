@@ -197,6 +197,46 @@ describe('account switcher (left end of the Status Bar)', () => {
   });
 });
 
+describe('switch animation', () => {
+  const card = (kind: string) => document.querySelector(`.switch-card--${kind}`);
+  const host = (kind: string) => document.querySelector(`.switch-host--${kind}`);
+
+  it('the desktop recedes behind the passkey, then the new desktop arrives and settles', async () => {
+    const { user, os } = renderOS();
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Hayden Clarke, Revox' }));
+    const receded = card('recede');
+    expect(receded).not.toBeNull();
+    expect(receded).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('main', { name: 'Passkey for Hayden Clarke, Revox' })).toContainElement(receded as HTMLElement);
+    await usePasskey(user);
+    expect(os.getState().activeId).toBe('hayden');
+    expect(host('arrive')).not.toBeNull();
+    await waitFor(() => expect(host('arrive')).toBeNull(), { timeout: 2000 });
+    expect(document.querySelector('.switch-card')).toBeNull();
+  });
+
+  it('cancel scales the same desktop back up', async () => {
+    const { user, os } = renderOS();
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Melisa Fernando, MediTrust' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(host('return')).not.toBeNull());
+    expect(os.getState().activeId).toBe('daniel');
+    await waitFor(() => expect(host('return')).toBeNull(), { timeout: 2000 });
+  });
+
+  it('from the lock screen there is no desktop to move', async () => {
+    const { os, user } = renderOS();
+    await act(() => os.lockScreen());
+    await user.click(screen.getByRole('button', { name: 'Switch accounts' }));
+    await user.click(screen.getByRole('button', { name: 'Sign in as Hayden Clarke, Revox' }));
+    expect(document.querySelector('.switch-card')).toBeNull();
+    await usePasskey(user);
+    expect(host('arrive')).toBeNull();
+  });
+});
+
 describe('Power screen', () => {
   it('shows only Lock screen, All accounts and Log out', async () => {
     const { user } = renderOS();

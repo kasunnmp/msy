@@ -6,6 +6,7 @@ import { StatusBar } from '../components/StatusBar';
 import { LiveNotifications } from '../components/notifications/LiveNotifications';
 import { NotificationTrayHost } from '../components/notifications/NotificationTray';
 import { useOS } from '../os/context';
+import type { AppWindow } from '../os/types';
 
 interface DesktopProps {
   /** Just signed in: cross-fade from the blurred Login state to the wallpaper. */
@@ -13,11 +14,14 @@ interface DesktopProps {
   returningFromSession?: boolean;
   /** Rendered under the Fog while a passkey is requested: not interactive. */
   background?: boolean;
+  /** Background only: show this person's desktop instead of the active one (switch animation). */
+  accountId?: string;
+  windows?: AppWindow[];
 }
 
 const CROSS_FADE_MS = 600;
 
-export function Desktop({ entering: enteringProp = false, returningFromSession = false, background = false }: DesktopProps) {
+export function Desktop({ entering: enteringProp = false, returningFromSession = false, background = false, accountId, windows }: DesktopProps) {
   const [state, os] = useOS();
   // Held locally: later re-renders (the toast, typing) must not cut the cross-fade short.
   const [entering, setEntering] = useState(enteringProp);
@@ -27,7 +31,8 @@ export function Desktop({ entering: enteringProp = false, returningFromSession =
     return () => clearTimeout(id);
   }, [entering]);
   const powerRef = useRef<HTMLButtonElement>(null);
-  const owner = os.account(state.activeId);
+  const owner = os.account(accountId ?? state.activeId);
+  const shownWindows = windows ?? state.windows;
 
   useEffect(() => {
     if (returningFromSession && !background) powerRef.current?.focus();
@@ -39,15 +44,15 @@ export function Desktop({ entering: enteringProp = false, returningFromSession =
   }, [background, os, state.activeId]);
 
   if (!owner) return null;
-  const openApps = new Set(state.windows.map((w) => w.appId));
+  const openApps = new Set(shownWindows.map((w) => w.appId));
 
   const content = (
     <>
       <Wallpaper account={owner} />
       <div className={entering ? 'desktop__layer desktop__layer--enter' : 'desktop__layer'}>
-        <StatusBar ref={powerRef} onPower={() => os.openSessionScreen()} />
+        <StatusBar ref={powerRef} accountId={owner.id} onPower={() => os.openSessionScreen()} />
         <div className="desktop__windows">
-          {state.windows.map((w) => (
+          {shownWindows.map((w) => (
             <AppWindowView
               key={w.id}
               win={w}
