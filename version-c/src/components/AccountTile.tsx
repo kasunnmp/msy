@@ -42,6 +42,11 @@ interface AccountTileProps {
   /** When set (with onSelect), the tile is a real button with this accessible name. */
   actionLabel?: string;
   onSelect?: () => void;
+  /**
+   * Replaces the organisation logo on the avatar (switch screen): a "Signed in"
+   * badge for an account with a kept session, or no badge at all.
+   */
+  status?: 'signed-in' | 'none';
   /** Re-keyed on every failure so the shake animation replays. */
   shakeKey?: number;
   className?: string;
@@ -61,6 +66,7 @@ export function AccountTile({
   actionLabel,
   onSelect,
   shakeKey,
+  status,
   className = '',
 }: AccountTileProps) {
   const classes = ['account-tile', `account-tile--${size}`, current && 'account-tile--current', className].filter(Boolean).join(' ');
@@ -76,7 +82,13 @@ export function AccountTile({
         <span className="account-tile__name">{account.firstName}</span>
         {showOrganisation && <span className="account-tile__org">{account.organisation.name}</span>}
       </span>
-      {showOrganisation && <AvatarLayers layers={account.organisation.logoLayers} className="account-tile__org-logo avatar" />}
+      {showOrganisation && !status && <AvatarLayers layers={account.organisation.logoLayers} className="account-tile__org-logo avatar" />}
+      {status === 'signed-in' && (
+        <span className="account-tile__badge account-tile__badge--signed-in" aria-hidden="true">
+          <span className="account-tile__badge-dot" />
+          Signed in
+        </span>
+      )}
       {current && (
         <span className="account-tile__badge" aria-hidden="true">
           Active

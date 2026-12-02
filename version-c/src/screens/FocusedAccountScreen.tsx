@@ -31,6 +31,8 @@ export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
 
   if (!account) return null;
   const description = describeAccount(account);
+  // Kept until the switch completes, so this stays steady through passkey and loading.
+  const tileStatus = state.keptIds.includes(account.id) ? 'signed-in' : 'none';
 
   let status: string;
   if (loading || resuming) status = 'Signing in';
@@ -57,9 +59,10 @@ export function FocusedAccountScreen({ stage }: { stage?: ReactNode }) {
               actionLabel={`Try passkey again for ${description}`}
               onSelect={() => os.retryPasskey()}
               shakeKey={view.kind === 'passkey' ? view.attempt : undefined}
+              status={tileStatus}
             />
           ) : (
-            <AccountTile account={account} />
+            <AccountTile account={account} status={tileStatus} />
           )}
           <p className={`focused-account__status${failed ? ' is-error' : ' is-shimmer'}`}>{status}</p>
           {view.kind === 'passkey' && !resuming && <BackIconButton ref={backRef} label="Back" onClick={() => os.cancelPasskey()} />}

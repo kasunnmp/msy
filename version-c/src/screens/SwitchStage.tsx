@@ -24,12 +24,16 @@ export type SwitchPhase = 'recede' | 'swap' | 'arrive' | 'return';
 export interface SwitchStage {
   phase: SwitchPhase;
   toId: string;
+  /** Switching to a signed-in account: it comes back in from the left. */
+  back: boolean;
   /** The desktop being left. Held only until the new one arrives. */
   from: { accountId: string; windows: AppWindow[] } | null;
 }
 
 /** Dark border around the desktop while it is moved back. */
 export const SWITCH_BORDER_PX = 16;
+/** Once the passkey is accepted the desktop moves back a further 12px before the new one comes in. */
+export const SWITCH_CONFIRM_BORDER_PX = SWITCH_BORDER_PX + 12;
 
 /** Keeps the moved-back desktop exactly SWITCH_BORDER_PX from every screen edge. */
 export function useSwitchBorder() {
@@ -39,6 +43,8 @@ export function useSwitchBorder() {
       const root = document.documentElement.style;
       root.setProperty('--switch-sx', String((w - 2 * SWITCH_BORDER_PX) / w));
       root.setProperty('--switch-sy', String((h - 2 * SWITCH_BORDER_PX) / h));
+      root.setProperty('--switch-sx2', String((w - 2 * SWITCH_CONFIRM_BORDER_PX) / w));
+      root.setProperty('--switch-sy2', String((h - 2 * SWITCH_CONFIRM_BORDER_PX) / h));
     };
     update();
     window.addEventListener('resize', update);
@@ -59,7 +65,14 @@ export function useSwitchStage(state: OSState): SwitchStage | null {
     const receding = stage?.phase === 'recede' && stage.toId === view.accountId;
     // Keep going while the previous session is being locked (no one is active for a moment).
     if (!receding) {
-      next = fromDesktop ? { phase: 'recede', toId: view.accountId, from: { accountId: state.activeId!, windows: state.windows } } : null;
+      next = fromDesktop
+        ? {
+            phase: 'recede',
+            toId: view.accountId,
+            back: state.keptIds.includes(view.accountId),
+            from: { accountId: state.activeId!, windows: state.windows },
+          }
+        : null;
     }
   } else if (view.kind === 'loading') {
     next = stage?.phase === 'recede' && stage.toId === view.accountId ? { ...stage, phase: 'swap' } : stage?.phase === 'swap' ? stage : null;
@@ -119,11 +132,11 @@ export function SwitchBackdrop({ stage }: { stage: SwitchStage }) {
     return (
       <>
         {from && (
-          <SwitchCard className="switch-card--out">
+          <SwitchCard className={`switch-card--out${stage.back ? ' is-back' : ''}`}>
             <Veil accountId={from.accountId} windows={from.windows} />
           </SwitchCard>
         )}
-        <SwitchCard className="switch-card--in">
+        <SwitchCard className={`switch-card--in${stage.back ? ' is-back' : ''}`}>
           <Veil accountId={stage.toId} windows={state.windows} />
         </SwitchCard>
       </>
@@ -147,7 +160,7 @@ export function SwitchHost({ stage, children }: { stage: SwitchStage | null; chi
       </div>
       {account && (
         <div className="focused-account__content switch-tile--leaving" aria-hidden="true">
-          <AccountTile account={account} />
+          <AccountTile account={account} status={stage!.back ? 'signed-in' : 'none'} />
           <p className="focused-account__status is-shimmer">Signing in</p>
         </div>
       )}

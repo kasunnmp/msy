@@ -6,14 +6,14 @@ import { OSContext } from './os/context';
 import { OSController } from './os/controller';
 import { SimulatedPasskeyProvider } from './os/passkey';
 
-function renderOS({ count = 4, unread = false, recentSwitchMs = 0 } = {}) {
+function renderOS({ count = 4, unread = false, recentSwitchMs = 0, loadingMs = 0 } = {}) {
   const accounts = seedAccounts(count, 1_000_000);
   const passkey = new SimulatedPasskeyProvider();
   const os = new OSController({
     accounts,
     activeId: 'daniel',
     passkey,
-    loadingMs: 0,
+    loadingMs,
     resumeDelayMs: 0,
     recentSwitchMs,
     settings: { showUnreadCounts: unread, incomingNotifications: false },
@@ -216,6 +216,32 @@ describe('switch animation', () => {
     expect(host('arrive')).not.toBeNull();
     await waitFor(() => expect(host('arrive')).toBeNull(), { timeout: 2000 });
     expect(document.querySelector('.switch-card')).toBeNull();
+  });
+
+  it('the tile shows "Signed in" for a kept session and no badge otherwise; signed-in desktops come from the left', async () => {
+    const { user } = renderOS({ loadingMs: 300 });
+    const tileBadge = () => document.querySelector('.focused-account__content .account-tile__badge--signed-in');
+    const orgLogo = () => document.querySelector('.focused-account__content .account-tile__org-logo');
+
+    // Hayden has never signed in: no badge at all, and the new desktop comes from the right.
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Hayden Clarke, Revox' }));
+    expect(tileBadge()).toBeNull();
+    expect(orgLogo()).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Use passkey' }));
+    await waitFor(() => expect(card('in')).not.toBeNull());
+    expect(card('in')).not.toHaveClass('is-back');
+    await waitFor(() => expect(screen.getByRole('main', { name: /desktop/ })).toBeInTheDocument());
+
+    // Daniel is signed in (kept session): "Signed in" badge, and his desktop comes back from the left.
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Switch to Daniel Ross, Revox, signed in' }));
+    expect(tileBadge()).toHaveTextContent('Signed in');
+    expect(orgLogo()).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Use passkey' }));
+    await waitFor(() => expect(card('in')).not.toBeNull());
+    expect(card('in')).toHaveClass('is-back');
+    expect(card('out')).toHaveClass('is-back');
   });
 
   it('cancel scales the same desktop back up', async () => {

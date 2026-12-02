@@ -241,6 +241,19 @@ button.account-tile:hover {
   height: var(--tile-org);
 }
 
+.account-tile__badge--signed-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.account-tile__badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signed-in);
+}
+
 .account-tile__badge {
   position: absolute;
   top: 8px;
@@ -2530,12 +2543,17 @@ button.account-tile:hover {
   /* Set from the window size (useSwitchBorder) so the dark border is 16px on every side. */
   --switch-sx: 0.975;
   --switch-sy: 0.96;
+  /* After the passkey is accepted: 12px further back. */
+  --switch-sx2: 0.956;
+  --switch-sy2: 0.93;
+  /* Slide direction: 1 = new desktop from the right, -1 = from the left. */
+  --switch-dir: 1;
   --switch-radius: 18px;
   /* Fast start, long soft landing. */
   --switch-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --switch-blur: 36px;
   --switch-recede-ms: 420ms;
-  --switch-swap-ms: 480ms;
+  --switch-swap-ms: 700ms;
   --switch-arrive-ms: 460ms;
 }
 
@@ -2588,12 +2606,17 @@ button.account-tile:hover {
   animation: fade-in var(--switch-recede-ms) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+.switch-card.is-back {
+  --switch-dir: -1;
+}
+
 .switch-card--out {
-  transform: translateX(-100%) scale(var(--switch-sx), var(--switch-sy));
+  transform: translateX(calc(var(--switch-dir) * -100%)) scale(var(--switch-sx2), var(--switch-sy2));
   animation: switch-out var(--switch-swap-ms) var(--switch-ease);
 }
 
 .switch-card--in {
+  transform: scale(var(--switch-sx2), var(--switch-sy2));
   animation: switch-in var(--switch-swap-ms) var(--switch-ease);
 }
 
@@ -2602,6 +2625,11 @@ button.account-tile:hover {
   overflow: hidden;
   will-change: transform;
   animation: switch-arrive var(--switch-arrive-ms) var(--switch-ease);
+}
+
+/* Cancelled: the same desktop comes back from the first, smaller step. */
+.switch-host--return {
+  animation-name: switch-return;
 }
 
 .switch-host > .switch-veil {
@@ -2629,21 +2657,38 @@ button.account-tile:hover {
   }
 }
 
+/* Passkey accepted: move back a further 12px, then slide out. */
 @keyframes switch-out {
-  from {
+  0% {
     transform: scale(var(--switch-sx), var(--switch-sy));
+  }
+  35% {
+    transform: scale(var(--switch-sx2), var(--switch-sy2));
   }
 }
 
+/* Waits off screen while the old desktop moves back, then slides in. */
 @keyframes switch-in {
+  0%,
+  35% {
+    transform: translateX(calc(var(--switch-dir) * 100%)) scale(var(--switch-sx2), var(--switch-sy2));
+  }
+}
+
+@keyframes switch-return {
   from {
-    transform: translateX(100%) scale(var(--switch-sx), var(--switch-sy));
+    transform: scale(var(--switch-sx), var(--switch-sy));
+    border-radius: var(--switch-radius);
+  }
+  to {
+    transform: none;
+    border-radius: 0;
   }
 }
 
 @keyframes switch-arrive {
   from {
-    transform: scale(var(--switch-sx), var(--switch-sy));
+    transform: scale(var(--switch-sx2), var(--switch-sy2));
     border-radius: var(--switch-radius);
   }
   to {

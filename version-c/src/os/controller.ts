@@ -111,7 +111,7 @@ export class OSController {
   constructor(options: ControllerOptions) {
     this.passkey = options.passkey;
     this.vault = options.vault ?? new SessionVault();
-    this.loadingMs = options.loadingMs ?? 750;
+    this.loadingMs = options.loadingMs ?? 800;
     this.now = options.now ?? Date.now;
     this.recentSwitchMs = options.recentSwitchMs ?? RECENT_SWITCH_MS;
     this.resumeDelayMs = options.resumeDelayMs ?? 420;
