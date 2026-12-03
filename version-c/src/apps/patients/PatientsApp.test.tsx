@@ -11,16 +11,73 @@ function setup() {
   return { user, onClose };
 }
 
-const tile = (name: string) => screen.getAllByRole('article', { name })[0];
+const eoc = (name: RegExp) => screen.getByRole('button', { name });
 const nav = () => screen.getByRole('navigation', { name: 'Patient cards' });
 
 describe('Patients app', () => {
-  it('opens on the first patient card with its tiles', () => {
+  it('opens on a canvas: the patient card, linked to each episode of care', () => {
     setup();
-    expect(screen.getByRole('heading', { name: 'Amara Perera', level: 2 })).toBeInTheDocument();
-    expect(screen.getAllByRole('article').length).toBeGreaterThanOrEqual(10);
-    expect(within(tile('Lab alerts')).getByText('Needs review')).toBeInTheDocument();
-    expect(screen.queryByRole('tablist', { name: 'Time range' })).not.toBeInTheDocument();
+    const canvas = screen.getByRole('region', { name: 'Amara Perera canvas' });
+    const card = within(canvas).getByRole('article', { name: 'Amara Perera, patient' });
+    expect(within(card).getByText('54 years · Female')).toBeInTheDocument();
+    expect(within(card).getByText('204 881 7735')).toBeInTheDocument();
+    expect(within(card).getByText('Penicillin')).toBeInTheDocument();
+    // Highlighted text.
+    expect(within(card).getByText('Troponin rising').tagName).toBe('MARK');
+    expect(within(card).getByText('2 need you')).toBeInTheDocument();
+    expect(within(canvas).getAllByRole('button', { name: /episode of care/ })).toHaveLength(4);
+    // One link from the patient to each episode, one from the open episode to each touchpoint.
+    expect(canvas.querySelectorAll('.pt-link')).toHaveLength(4 + 3);
+  });
+
+  it('opens the first episode that needs someone, with its touchpoints', async () => {
+    const { user } = setup();
+    const chest = eoc(/^Chest pain admission/);
+    expect(chest).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('article', { name: 'Lab result: Troponin (repeat)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('article', { name: /^(Lab result|Imaging|Procedure|Appointment|Medication|Message|Phone call):/ })).toHaveLength(3);
+
+    await user.click(eoc(/^Type 2 diabetes/));
+    expect(eoc(/^Type 2 diabetes/)).toHaveAttribute('aria-pressed', 'true');
+    expect(chest).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('article', { name: 'Lab result: Troponin (repeat)' })).not.toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Lab result: HbA1c' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Medication: Metformin increased' })).toBeInTheDocument();
+  });
+
+  it('episodes and touchpoints show status, and quiet episodes step back', () => {
+    setup();
+    expect(within(eoc(/^Knee replacement/)).getByText('Closed')).toBeInTheDocument();
+    expect(within(eoc(/^Knee replacement/)).getByText('All 2 done')).toBeInTheDocument();
+    expect(eoc(/^Knee replacement/)).toHaveClass('is-dim');
+    expect(eoc(/^Hypertension/)).toHaveClass('is-dim');
+    expect(eoc(/^Type 2 diabetes/)).not.toHaveClass('is-dim'); // needs you
+    const troponin = screen.getByRole('article', { name: 'Lab result: Troponin (repeat)' });
+    expect(within(troponin).getByText('Review')).toBeInTheDocument();
+    expect(within(troponin).getByText('38 ng/L').tagName).toBe('MARK');
+  });
+
+  it('zoom controls and fit', async () => {
+    const { user } = setup();
+    const zoom = within(screen.getByRole('group', { name: 'Zoom' }));
+    const value = () => zoom.getByRole('button', { name: /^Zoom \d+%/ }).textContent;
+    const start = value();
+    await user.click(zoom.getByRole('button', { name: 'Zoom in' }));
+    expect(value()).not.toBe(start);
+    await user.click(zoom.getByRole('button', { name: /Reset to 100%/ }));
+    expect(value()).toBe('100%');
+    await user.click(zoom.getByRole('button', { name: 'Zoom out' }));
+    expect(value()).toBe('83%');
+    await user.click(zoom.getByRole('button', { name: 'Fit to screen' }));
+    expect(value()).toBe(start);
+  });
+
+  it('another patient opens on their own canvas', async () => {
+    const { user } = setup();
+    await user.click(within(nav()).getByRole('button', { name: /^Ravi Jayasuriya/ }));
+    expect(screen.getByRole('region', { name: 'Ravi Jayasuriya canvas' })).toBeInTheDocument();
+    expect(eoc(/^COPD exacerbation/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('article', { name: 'Lab result: Blood gas' })).toBeInTheDocument();
   });
 
   it('sidebar: My patients and Shared with me, pinned first, and View all', async () => {
@@ -46,28 +103,16 @@ describe('Patients app', () => {
     expect(screen.getByRole('button', { name: 'Pin Amara Perera', pressed: false })).toBeInTheDocument();
   });
 
-  it('clicking "Refreshed" refreshes the whole card', async () => {
+  it('clicking "Refreshed" refreshes the whole patient', async () => {
     const { user } = setup();
-    const label = screen.getByRole('button', { name: /^Refreshed 1m ago$/ });
-    await user.click(label);
+    await user.click(screen.getByRole('button', { name: /^Refreshed 1m ago$/ }));
     expect(screen.getByRole('button', { name: /^Refreshing…$/ })).toBeDisabled();
-    expect(tile('Blood pressure')).toHaveAttribute('aria-busy', 'true');
     await waitFor(() => expect(screen.getByRole('button', { name: /^Refreshed just now$/ })).toBeInTheDocument(), SLOW);
-    expect(within(tile('Blood pressure')).getByRole('button', { name: /Refreshed just now/ })).toBeInTheDocument();
   });
 
-  it('a tile refreshes on its own from its footer', async () => {
+  it('export shows a progress toast, then where the file went; Cancel stops it', async () => {
     const { user } = setup();
-    await user.click(within(tile('Weight')).getByRole('button', { name: /Refresh Weight/ }));
-    expect(within(tile('Weight')).getByText('Refreshing…')).toBeInTheDocument();
-    expect(tile('Temperature')).not.toHaveAttribute('aria-busy');
-    await waitFor(() => expect(within(tile('Weight')).getByText('Refreshed just now')).toBeInTheDocument(), SLOW);
-    expect(within(tile('Temperature')).getByText('Refreshed 1m ago')).toBeInTheDocument();
-  });
-
-  it('tile export shows a progress toast, then where the file went; Cancel stops it', async () => {
-    const { user } = setup();
-    await user.click(screen.getByRole('button', { name: 'Weight options' }));
+    await user.click(screen.getByRole('button', { name: 'Export' }));
     await user.click(screen.getByRole('menuitem', { name: 'Export as CSV' }));
     expect(screen.getByRole('status')).toHaveTextContent('Generating a CSV…');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('CSV exported to your device'), SLOW);
@@ -76,16 +121,6 @@ describe('Patients app', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Export as PDF' }));
     await user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('status')).toHaveTextContent('Export cancelled');
-  });
-
-  it('failed, no-data and unconnected tiles say why and cannot be exported', async () => {
-    const { user } = setup();
-    expect(within(tile('Sleep')).getByText(/Wearable didn’t load/)).toBeInTheDocument();
-    expect(within(tile('Sleep')).getByText(/Ward notes loaded/)).toBeInTheDocument();
-    expect(within(tile('Steps')).getByText('No data')).toBeInTheDocument();
-    expect(within(tile('Fluid balance')).getByText('Not connected to data yet')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Sleep options' }));
-    expect(screen.getByRole('menuitem', { name: 'Export as PDF' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('title menu: rename, auto refresh, duplicate, move to Trash', async () => {
@@ -114,7 +149,6 @@ describe('Patients app', () => {
   it('shared cards cannot be renamed, shared or trashed', async () => {
     const { user } = setup();
     await user.click(within(nav()).getByRole('button', { name: /^Oliver Grant/ }));
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Oliver Grant menu' }));
     expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('menuitem', { name: 'Move to Trash' })).toHaveAttribute('aria-disabled', 'true');
@@ -138,30 +172,16 @@ describe('Patients app', () => {
     const dialog = screen.getByRole('dialog', { name: 'Amara Perera · Info' });
     expect(within(dialog).getByText('Ward 4B · Bed 12')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('tab', { name: 'Content' }));
-    expect(within(dialog).getByText('Medications today')).toBeInTheDocument();
+    expect(within(dialog).getByText('Type 2 diabetes')).toBeInTheDocument();
   });
 
-  it('edit mode: duplicate and delete tiles', async () => {
-    const { user } = setup();
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.click(screen.getByRole('button', { name: 'Weight options' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Duplicate tile' }));
-    expect(tile('Weight copy')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Weight copy options' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Delete tile' }));
-    expect(screen.queryByRole('article', { name: 'Weight copy' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Done', pressed: true }));
-  });
-
-  it('a new card starts empty and can use the vitals template', async () => {
+  it('a new patient starts with no episodes of care', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'New patient card' }));
     await user.keyboard('Jordan Lee{Enter}');
     expect(screen.getByRole('heading', { name: 'Jordan Lee', level: 2 })).toBeInTheDocument();
-    expect(screen.getByText('This card is empty')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Use vitals template' }));
-    expect(tile('Heart rate')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Jordan Lee, patient' })).toBeInTheDocument();
+    expect(screen.getByText('No episodes of care yet')).toBeInTheDocument();
   });
 
   it('the Care Minion chat opens from the bottom left and answers', async () => {
@@ -170,6 +190,7 @@ describe('Patients app', () => {
     const chat = screen.getByRole('dialog', { name: 'Care Minion chat' });
     await user.type(within(chat).getByRole('textbox', { name: 'Message Cara' }), 'How is Amara?{Enter}');
     expect(within(chat).getByText('Done')).toBeInTheDocument();
+    expect(within(chat).getByText(/Troponin \(repeat\).*HbA1c/)).toBeInTheDocument();
   });
 
   it('the red light closes the window', async () => {

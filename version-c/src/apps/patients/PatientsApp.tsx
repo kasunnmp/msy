@@ -1,25 +1,14 @@
 import './patients.css';
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useNow } from '../../components/useNow';
-import {
-  gridRows,
-  isMine,
-  refreshedLabel,
-  seedPatients,
-  vitalsTemplate,
-  type Patient,
-  type Range,
-  type Tag,
-  type Tile,
-} from './data';
+import { PatientCanvas } from './Canvas';
+import { isMine, needsYou, refreshedLabel, seedPatients, SPECIALTY_LABEL, type Patient, type Tag } from './data';
 import {
   IconCaret,
   IconChevron,
   IconClose,
   IconExport,
-  IconGrid,
   IconLink,
-  IconPencil,
   IconPerson,
   IconPin,
   IconPlus,
@@ -28,7 +17,8 @@ import {
   IconUnpin,
 } from './icons';
 import { MenuButton } from './Menu';
-import { TileView, type ExportFormat } from './Tile';
+
+export type ExportFormat = 'PDF' | 'PNG' | 'CSV' | 'HTML' | 'Markdown' | 'Print';
 
 interface Props {
   /** Drag the window by the sidebar header (the window's title bar). */
@@ -44,10 +34,6 @@ const AUTO_REFRESH_MS = 60_000;
 /** Items shown per sidebar section before "View all". */
 const SECTION_LIMIT = 5;
 
-interface Refresh {
-  card: number;
-  tiles: Record<string, number>;
-}
 
 interface ToastState {
   id: number;
@@ -194,8 +180,12 @@ function InfoDialog({ patient, onClose }: { patient: Patient; onClose: () => voi
             <dd>{owner}</dd>
             <dt>Tags</dt>
             <dd>{patient.tags.length ? patient.tags.map((t) => t.name).join(', ') : 'None'}</dd>
-            <dt>Data</dt>
-            <dd>Ward observations, lab results, medication chart, wearable</dd>
+            <dt>Age</dt>
+            <dd>
+              {patient.age} · {patient.sex}
+            </dd>
+            <dt>MRN</dt>
+            <dd>{patient.mrn}</dd>
           </dl>
         )}
         {tab === 'people' && (
@@ -213,15 +203,15 @@ function InfoDialog({ patient, onClose }: { patient: Patient; onClose: () => voi
         )}
         {tab === 'content' && (
           <ul className="pt-content-list">
-            {patient.tiles.map((t) => (
-              <li key={t.id}>
-                <span>{t.label}</span>
+            {patient.eocs.map((e) => (
+              <li key={e.id}>
+                <span>{e.title}</span>
                 <span>
-                  {t.place.w} × {t.place.h}
+                  {SPECIALTY_LABEL[e.specialty]} · {e.touchpoints.length} touchpoints
                 </span>
               </li>
             ))}
-            {!patient.tiles.length && <li>No tiles yet</li>}
+            {!patient.eocs.length && <li>No episodes of care yet</li>}
           </ul>
         )}
       </div>
@@ -269,10 +259,18 @@ interface ChatMessage {
   done?: boolean;
 }
 
+/** A canned answer from what is on the canvas. */
+function minionAnswer(p: Patient) {
+  const first = p.name.split(' ')[0];
+  const waiting = p.eocs.flatMap((e) => e.touchpoints.filter((t) => t.status === 'review').map((t) => `${t.title} (${e.title})`));
+  if (!waiting.length) return `I checked ${first}’s episodes of care. Nothing needs you right now.`;
+  return `I checked ${first}’s ${p.eocs.length} episodes of care. ${waiting.length === 1 ? 'One result needs' : `${waiting.length} results need`} you: ${waiting.join('; ')}.`;
+}
+
 function MinionPanel({ patient, onClose }: { patient: Patient | null; onClose: () => void }) {
   const first = patient?.name.split(' ')[0];
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 0, from: 'minion', text: first ? `Hi, I’m Cara, the Care Minion. Ask me anything about ${first}’s vitals, labs or medications.` : 'Hi, I’m Cara, the Care Minion.' },
+    { id: 0, from: 'minion', text: first ? `Hi, I’m Cara, the Care Minion. Ask me about ${first}’s episodes of care, results or medications.` : 'Hi, I’m Cara, the Care Minion.' },
   ]);
   const [draft, setDraft] = useState('');
   const send = () => {
@@ -286,7 +284,7 @@ function MinionPanel({ patient, onClose }: { patient: Patient | null; onClose: (
         id: m.length + 1,
         from: 'minion',
         done: true,
-        text: first ? `I checked ${first}’s card. Heart rate and oxygen are within range; the lab alerts still need a review.` : 'Open a patient card and I’ll look at it for you.',
+        text: first ? minionAnswer(patient!) : 'Open a patient and I’ll look at it for you.',
       },
     ]);
   };
@@ -329,15 +327,14 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const now = useNow(15_000).getTime();
   const [patients, setPatients] = useState<Patient[]>(seedPatients);
   const [selectedId, setSelectedId] = useState<string | null>('amara');
-  // The range control is hidden for now: cards show today.
-  const range: Range = 'today';
-  const [editing, setEditing] = useState(false);
+  /** The episode open on each patient's canvas. */
+  const [openEoc, setOpenEoc] = useState<Record<string, string>>({});
   const [renaming, setRenaming] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<Dialog>(null);
   const [minionOpen, setMinionOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [refresh, setRefresh] = useState<Record<string, Refresh>>({});
+  const [refresh, setRefresh] = useState<Record<string, number>>({});
   const [refreshing, setRefreshing] = useState<Record<string, true>>({});
   const timers = useRef<number[]>([]);
   const nextId = useRef(1);
@@ -354,7 +351,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const shared = patients.filter((p) => !isMine(p));
   // Demo: every card was last refreshed a minute before the app opened.
   const [openedAt] = useState(() => Date.now() - 60_000);
-  const times = (id: string): Refresh => refresh[id] ?? { card: openedAt, tiles: {} };
+  const refreshedAt = (id: string) => refresh[id] ?? openedAt;
 
   const update = (id: string, patch: Partial<Patient> | ((p: Patient) => Partial<Patient>)) =>
     setPatients((list) => list.map((p) => (p.id === id ? { ...p, ...(typeof patch === 'function' ? patch(p) : patch) } : p)));
@@ -397,21 +394,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     setRefreshing((r) => ({ ...r, [key]: true }));
     later(() => {
       setRefreshing(({ [key]: _, ...rest }) => rest);
-      const at = Date.now();
-      setRefresh((r) => ({ ...r, [p.id]: { card: at, tiles: Object.fromEntries(p.tiles.map((t) => [t.id, at])) } }));
-    }, REFRESH_MS);
-  };
-
-  const refreshTile = (p: Patient, tile: Tile) => {
-    const key = `${p.id}/${tile.id}`;
-    if (refreshing[key] || refreshing[p.id]) return;
-    setRefreshing((r) => ({ ...r, [key]: true }));
-    later(() => {
-      setRefreshing(({ [key]: _, ...rest }) => rest);
-      setRefresh((r) => {
-        const cur = r[p.id] ?? { card: openedAt, tiles: {} };
-        return { ...r, [p.id]: { ...cur, tiles: { ...cur.tiles, [tile.id]: Date.now() } } };
-      });
+      setRefresh((r) => ({ ...r, [key]: Date.now() }));
     }, REFRESH_MS);
   };
 
@@ -428,7 +411,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
 
   const select = (id: string) => {
     setSelectedId(id);
-    setEditing(false);
     setRenaming(false);
   };
 
@@ -440,7 +422,23 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
 
   const newCard = () => {
     const id = `new-${nextId.current++}`;
-    const card: Patient = { id, name: 'New patient', location: 'Not admitted', tags: [], pinned: false, owner: 'me', careTeam: [], tiles: [], seed: 97 + nextId.current, createdAt: Date.now() };
+    const card: Patient = {
+      id,
+      name: 'New patient',
+      age: 0,
+      sex: 'Female',
+      mrn: 'Not assigned',
+      location: 'Not admitted',
+      status: 'outpatient',
+      allergies: [],
+      summary: 'No notes yet.',
+      tags: [],
+      pinned: false,
+      owner: 'me',
+      careTeam: [],
+      eocs: [],
+      createdAt: Date.now(),
+    };
     setPatients((list) => [...list, card]);
     select(id);
     setRenaming(true);
@@ -457,7 +455,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     const rest = patients.filter((x) => x.id !== p.id);
     setPatients(rest);
     setSelectedId(rest.find(isMine)?.id ?? rest[0]?.id ?? null);
-    setEditing(false);
     showToast(`${p.name} moved to Trash`);
   };
 
@@ -471,7 +468,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         { label: 'Share', onSelect: () => setDialog({ kind: 'share' }), disabled: !owned },
         { divider: true as const },
         { label: 'Auto refresh', checked: !!autoRefresh[patient.id], onSelect: () => setAutoRefresh((a) => ({ ...a, [patient.id]: !a[patient.id] })) },
-        { label: 'Export as PDF', onSelect: () => runExport('PDF', patient.name), disabled: !patient.tiles.length },
+        { label: 'Export as PDF', onSelect: () => runExport('PDF', patient.name) },
         { label: 'Duplicate', onSelect: () => duplicate(patient) },
         { divider: true as const },
         { label: 'Move to Trash', onSelect: () => trash(patient), danger: true, disabled: !owned },
@@ -483,20 +480,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     onSelect: () => patient && runExport(f, patient.name),
   }));
 
-  /* ---------- tiles in edit mode ---------- */
-
-  const editTiles = (p: Patient, fn: (tiles: Tile[]) => Tile[]) => update(p.id, (x) => ({ tiles: fn(x.tiles) }));
-  const duplicateTile = (p: Patient, tile: Tile) =>
-    editTiles(p, (tiles) => {
-      const row = gridRows(tiles);
-      return [...tiles, { ...tile, id: `${tile.id}-${nextId.current++}`, label: `${tile.label} copy`, place: { ...tile.place, col: 0, row } }];
-    });
-  const deleteTile = (p: Patient, tile: Tile) => {
-    editTiles(p, (tiles) => tiles.filter((t) => t.id !== tile.id));
-    showToast(`Deleted ${tile.label}`);
-  };
-
-  const cardTimes = patient ? times(patient.id) : null;
+  /** The open episode: the one chosen, or else the first that needs someone, or else the first. */
+  const eocId = patient ? (openEoc[patient.id] ?? (patient.eocs.find((e) => needsYou(e) > 0) ?? patient.eocs[0])?.id ?? null) : null;
   const cardRefreshing = patient ? !!refreshing[patient.id] : false;
 
   return (
@@ -536,10 +521,10 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         {!patient ? (
           <div className="pt-empty">
             <div className="pt-empty__art" aria-hidden="true">
-              <IconGrid size={40} />
+              <IconPerson size={40} />
             </div>
-            <h2>Build your first patient card</h2>
-            <p>Bring a patient’s vitals, labs and medications together on one card.</p>
+            <h2>Add your first patient</h2>
+            <p>See a patient, their episodes of care and every touchpoint on one canvas.</p>
             <div className="pt-empty__actions">
               <button type="button" className="pt-button pt-button--primary" onClick={newCard}>
                 <IconPlus size={16} />
@@ -593,74 +578,27 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                   <div className="pt-subtitle">
                     <span className="pt-subtitle__location">{patient.location}</span>
                     <span aria-hidden="true">·</span>
-                    {patient.tiles.length > 0 ? (
-                      <button type="button" className="pt-refresh pt-refresh--card" onClick={() => refreshCard(patient)} disabled={cardRefreshing} aria-live="polite">
-                        <span>{cardRefreshing ? 'Refreshing…' : refreshedLabel(cardTimes!.card, now)}</span>
-                        {cardRefreshing ? <Spinner /> : <IconRefresh size={18} />}
-                      </button>
-                    ) : (
-                      <span>No data yet</span>
-                    )}
+                    <button type="button" className="pt-refresh pt-refresh--card" onClick={() => refreshCard(patient)} disabled={cardRefreshing} aria-live="polite">
+                      <span>{cardRefreshing ? 'Refreshing…' : refreshedLabel(refreshedAt(patient.id), now)}</span>
+                      {cardRefreshing ? <Spinner /> : <IconRefresh size={18} />}
+                    </button>
                     {autoRefresh[patient.id] && <span className="pt-chip">Auto refresh</span>}
                   </div>
                 </div>
                 <div className="pt-header__actions">
-                  {owned && (
-                    <button type="button" className={`pt-button${editing ? ' pt-button--primary' : ''}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
-                      {!editing && <IconPencil size={18} />}
-                      {editing ? 'Done' : 'Edit'}
-                    </button>
-                  )}
                   {patient.careTeam.length > 0 && (
                     <button type="button" className="pt-avatars-btn" aria-label={`Care team, ${patient.careTeam.length} people. Share`} onClick={() => setDialog({ kind: owned ? 'share' : 'info' })}>
                       <AvatarStack people={patient.careTeam} />
                     </button>
                   )}
-                  <MenuButton label="Export" items={exportItems} align="right" className="pt-round-btn" disabled={!patient.tiles.length}>
+                  <MenuButton label="Export" items={exportItems} align="right" className="pt-round-btn">
                     <IconExport size={18} />
                   </MenuButton>
                 </div>
               </div>
-
             </header>
 
-            <div className={`pt-body${editing ? ' is-editing' : ''}`}>
-              {patient.tiles.length === 0 ? (
-                <div className="pt-empty pt-empty--card">
-                  <div className="pt-empty__art" aria-hidden="true">
-                    <IconGrid size={40} />
-                  </div>
-                  <h2>This card is empty</h2>
-                  <p>Start from the vitals template, or ask Cara to build it for you.</p>
-                  <div className="pt-empty__actions">
-                    <button type="button" className="pt-button pt-button--primary" onClick={() => update(patient.id, { tiles: vitalsTemplate(patient.seed) })}>
-                      Use vitals template
-                    </button>
-                    <button type="button" className="pt-button" onClick={() => setMinionOpen(true)}>
-                      Ask Cara
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="pt-grid" style={{ gridTemplateRows: `repeat(${gridRows(patient.tiles)}, 64px)` }}>
-                  {patient.tiles.map((t) => (
-                    <TileView
-                      key={t.id}
-                      tile={t}
-                      range={range}
-                      now={now}
-                      refreshedAt={cardTimes!.tiles[t.id] ?? cardTimes!.card}
-                      refreshing={cardRefreshing || !!refreshing[`${patient.id}/${t.id}`]}
-                      editing={editing}
-                      onRefresh={() => refreshTile(patient, t)}
-                      onExport={(f) => runExport(f, t.label)}
-                      onDuplicate={() => duplicateTile(patient, t)}
-                      onDelete={() => deleteTile(patient, t)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
+            <PatientCanvas patient={patient} selectedId={eocId} onSelect={(id) => setOpenEoc((o) => ({ ...o, [patient.id]: id }))} busy={cardRefreshing} />
           </>
         )}
       </div>

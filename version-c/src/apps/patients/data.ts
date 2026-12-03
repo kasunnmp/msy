@@ -1,15 +1,9 @@
 /**
  * Patients app data. Every patient here is fictional demo data.
  *
- * A Patient Card is the patient's dashboard (the Reporting app's Report Card):
- * tiles on a 12-column fluid grid with 64px rows. Tiles snap to whole columns
- * and rows.
+ * A patient is shown on a canvas: the expanded patient card, linked to each
+ * Episode of Care (EOC), and the selected EOC linked to its touchpoints.
  */
-
-export type Range = 'today' | 'week' | 'month' | 'year';
-
-export const RANGE_LABEL: Record<Range, string> = { today: 'Today', week: 'Week', month: 'Month', year: 'This year' };
-const COMPARE: Record<Range, string> = { today: 'vs yesterday', week: 'vs last week', month: 'vs last month', year: 'vs last year' };
 
 export type TagColor = 'red' | 'green' | 'blue' | 'amber';
 export interface Tag {
@@ -27,186 +21,267 @@ export const TAGS = {
 export interface Person {
   id: string;
   name: string;
+  short: string;
   role: string;
   avatar: string;
 }
 
-export interface GridPlace {
-  col: number; // 0–11
-  row: number;
-  w: number; // columns
-  h: number; // rows
-}
+const av = (hash: string) => `assets/avatar-${hash}.png`;
 
-interface TileBase {
+export const PEOPLE = {
+  nadia: { id: 'nadia', name: 'Dr Nadia Rahman', short: 'Dr Rahman', role: 'Cardiologist', avatar: av('72b33') },
+  kofi: { id: 'kofi', name: 'Kofi Mensah', short: 'Kofi M.', role: 'Charge nurse', avatar: av('a156c') },
+  lena: { id: 'lena', name: 'Lena Weber', short: 'Lena W.', role: 'Pharmacist', avatar: av('d8211') },
+  arjun: { id: 'arjun', name: 'Dr Arjun Mehta', short: 'Dr Mehta', role: 'Endocrinologist', avatar: av('5397d') },
+  sofia: { id: 'sofia', name: 'Sofia Rossi', short: 'Sofia R.', role: 'Physiotherapist', avatar: av('38800') },
+  james: { id: 'james', name: 'Dr James Okafor', short: 'Dr Okafor', role: 'Respiratory physician', avatar: av('75f92') },
+} satisfies Record<string, Person>;
+
+const { nadia, kofi, lena, arjun, sofia, james } = PEOPLE;
+
+/** What an Episode of Care is about. Drives its icon and colour. */
+export type Specialty = 'cardiology' | 'endocrinology' | 'orthopaedics' | 'respiratory' | 'acute';
+
+export type TouchpointKind = 'lab' | 'visit' | 'medication' | 'call' | 'message' | 'imaging' | 'procedure';
+
+export interface Touchpoint {
   id: string;
-  label: string;
-  place: GridPlace;
+  kind: TouchpointKind;
+  title: string;
+  /** One line; ==text== is highlighted. */
+  detail: string;
+  status: 'done' | 'scheduled' | 'review';
+  /** e.g. "12 Nov · 09:40" */
+  when: string;
+  by: Person;
 }
 
-export interface Delta {
-  dir: 'up' | 'down';
-  pct: number;
-  /** Clinically good or bad. Colour follows this, not the arrow. */
-  good: boolean;
+export interface EOC {
+  id: string;
+  title: string;
+  specialty: Specialty;
+  lead: Person;
+  status: 'active' | 'closed';
+  /** One line; ==text== is highlighted. */
+  summary: string;
+  since: string;
+  touchpoints: Touchpoint[];
 }
-
-export type TileContent =
-  | { kind: 'stat'; value: string; unit?: string; delta?: Delta; note?: string }
-  | { kind: 'alert'; value: string; note: string }
-  | { kind: 'chart'; unit: string; headline: string; points: { x: string; y: number }[]; yMax: number; step: number }
-  | { kind: 'list'; rows: { primary: string; secondary: string; trailing: string; state: 'done' | 'due' | 'later' }[] }
-  /** One source loaded and another failed. Named, so the person knows where to look. */
-  | { kind: 'failed'; failed: string; loaded: string }
-  | { kind: 'no-data'; hint: string }
-  /** Placed on the card but not connected to any data yet. */
-  | { kind: 'unbound' };
-
-export type Tile = TileBase & { content: (range: Range) => TileContent };
 
 export interface Patient {
   id: string;
   name: string;
+  age: number;
+  sex: 'Female' | 'Male';
+  mrn: string;
   /** Ward / bed or clinic. */
   location: string;
+  status: 'admitted' | 'outpatient' | 'discharged';
+  allergies: string[];
+  /** Short clinical summary; ==text== is highlighted. */
+  summary: string;
   tags: Tag[];
   pinned: boolean;
   owner: 'me' | Person;
   careTeam: Person[];
-  tiles: Tile[];
-  /** Drives the demo numbers, so every patient looks different. */
-  seed: number;
+  eocs: EOC[];
   createdAt: number;
 }
 
-const av = (hash: string) => `assets/avatar-${hash}.png`;
-
-export const PEOPLE: Person[] = [
-  { id: 'nadia', name: 'Dr Nadia Rahman', role: 'Cardiologist', avatar: av('72b33') },
-  { id: 'kofi', name: 'Kofi Mensah', role: 'Charge nurse', avatar: av('a156c') },
-  { id: 'lena', name: 'Lena Weber', role: 'Pharmacist', avatar: av('d8211') },
-  { id: 'arjun', name: 'Dr Arjun Mehta', role: 'Endocrinologist', avatar: av('5397d') },
-  { id: 'sofia', name: 'Sofia Rossi', role: 'Physiotherapist', avatar: av('38800') },
-  { id: 'james', name: 'James Okafor', role: 'Dietitian', avatar: av('75f92') },
-];
-
-/* ---------------- demo numbers ---------------- */
-
-function rng(seed: number) {
-  let t = seed >>> 0;
-  return () => {
-    t += 0x6d2b79f5;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const RANGE_SALT: Record<Range, number> = { today: 1, week: 7, month: 31, year: 365 };
-
-const X_LABELS: Record<Range, string[]> = {
-  today: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '24:00'],
-  week: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-  month: ['1', '5', '10', '15', '20', '25', '30'],
-  year: ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov', 'Dec'],
+export const SPECIALTY_LABEL: Record<Specialty, string> = {
+  cardiology: 'Cardiology',
+  endocrinology: 'Endocrinology',
+  orthopaedics: 'Orthopaedics',
+  respiratory: 'Respiratory',
+  acute: 'Acute medicine',
 };
 
-function series(seed: number, range: Range, base: number, spread: number) {
-  const r = rng(seed * 101 + RANGE_SALT[range]);
-  return X_LABELS[range].map((x) => ({ x, y: Math.round((base + (r() - 0.5) * 2 * spread) * 10) / 10 }));
-}
+/** Touchpoints that need someone to act. */
+export const needsYou = (e: EOC) => e.touchpoints.filter((t) => t.status === 'review').length;
+export const patientNeedsYou = (p: Patient) => p.eocs.reduce((n, e) => n + needsYou(e), 0);
+export const touchpointCount = (p: Patient) => p.eocs.reduce((n, e) => n + e.touchpoints.length, 0);
 
-function delta(seed: number, range: Range, upIsGood: boolean): Delta {
-  const r = rng(seed * 13 + RANGE_SALT[range]);
-  const dir = r() > 0.5 ? 'up' : 'down';
-  return { dir, pct: Math.round((1 + r() * 8) * 10) / 10, good: (dir === 'up') === upIsGood };
-}
+/* ---------------- demo episodes ---------------- */
 
-/** The comparison period a delta is measured against, e.g. "vs last week". */
-export const compareLabel = (range: Range) => COMPARE[range];
+let tid = 0;
+const tp = (kind: TouchpointKind, title: string, detail: string, status: Touchpoint['status'], when: string, by: Person): Touchpoint => ({
+  id: `t${++tid}`,
+  kind,
+  title,
+  detail,
+  status,
+  when,
+  by,
+});
 
-/* ---------------- tiles ---------------- */
+const chestPain = (): EOC => ({
+  id: 'chest-pain',
+  title: 'Chest pain admission',
+  specialty: 'acute',
+  lead: nadia,
+  status: 'active',
+  summary: 'Admitted with chest pain; ==troponin rising==, ECG unchanged',
+  since: '1 Dec',
+  touchpoints: [
+    tp('lab', 'Troponin (repeat)', '==38 ng/L==, up from 22 ng/L at 6h', 'review', 'Today · 08:10', kofi),
+    tp('imaging', 'Chest X-ray', 'No acute changes, heart size normal', 'done', '1 Dec · 22:30', nadia),
+    tp('procedure', 'Echocardiogram', 'Booked to check left ventricle function', 'scheduled', 'Tomorrow · 10:00', nadia),
+  ],
+});
 
-const place = (col: number, row: number, w: number, h: number): GridPlace => ({ col, row, w, h });
+const diabetes = (): EOC => ({
+  id: 'diabetes',
+  title: 'Type 2 diabetes',
+  specialty: 'endocrinology',
+  lead: arjun,
+  status: 'active',
+  summary: '==HbA1c 8.1%==, above the 7% target; titrating Metformin',
+  since: 'Mar 2024',
+  touchpoints: [
+    tp('lab', 'HbA1c', '==8.1%==, up from 7.6% in August', 'review', '28 Nov · 09:40', arjun),
+    tp('medication', 'Metformin increased', '500 mg → 1 g twice daily', 'done', '28 Nov · 11:15', lena),
+    tp('visit', 'Diabetes clinic review', 'Check tolerance of the new dose', 'scheduled', '12 Dec · 14:30', arjun),
+    tp('message', 'Diet plan shared', 'Low-GI meal plan sent to the patient app', 'done', '29 Nov · 16:05', kofi),
+  ],
+});
 
-/** The standard vitals template: what "Browse templates" applies to an empty card. */
-export function vitalsTemplate(seed: number): Tile[] {
-  const r = rng(seed);
-  const hr = Math.round(64 + r() * 22);
-  const sys = Math.round(112 + r() * 26);
-  const dia = Math.round(70 + r() * 16);
-  const spo2 = Math.round(94 + r() * 5);
-  const alerts = Math.round(1 + r() * 3);
-  const glucose = Math.round((5.6 + r() * 3) * 10) / 10;
-  const weight = Math.round((58 + r() * 30) * 10) / 10;
-  const temp = Math.round((36.4 + r() * 1.2) * 10) / 10;
+const hypertension = (): EOC => ({
+  id: 'hypertension',
+  title: 'Hypertension',
+  specialty: 'cardiology',
+  lead: nadia,
+  status: 'active',
+  summary: 'Home readings average 132/84 on Lisinopril',
+  since: 'Jun 2022',
+  touchpoints: [
+    tp('call', 'Phone follow-up', 'Reports no dizziness on Lisinopril', 'done', '20 Nov · 10:20', kofi),
+    tp('lab', 'Kidney function', 'eGFR 74, potassium normal', 'done', '15 Nov · 08:55', nadia),
+    tp('visit', 'Annual review', 'BP and medication review', 'scheduled', 'Jan 2027', nadia),
+  ],
+});
 
-  return [
-    { id: 'hr', label: 'Heart rate', place: place(0, 0, 3, 2), content: (range) => ({ kind: 'stat', value: String(hr + (range === 'today' ? 0 : -2)), unit: 'bpm', delta: delta(seed + 1, range, false) }) },
-    { id: 'bp', label: 'Blood pressure', place: place(3, 0, 3, 2), content: (range) => ({ kind: 'stat', value: `${sys}/${dia}`, unit: 'mmHg', delta: delta(seed + 2, range, false) }) },
-    { id: 'spo2', label: 'Oxygen saturation', place: place(6, 0, 3, 2), content: () => ({ kind: 'stat', value: `${spo2}%`, note: spo2 >= 95 ? 'Within target' : 'Below 95% target' }) },
-    { id: 'alerts', label: 'Lab alerts', place: place(9, 0, 3, 2), content: () => ({ kind: 'alert', value: String(alerts), note: 'Needs review' }) },
-    {
-      id: 'hr-trend',
-      label: 'Heart rate',
-      place: place(0, 2, 6, 5),
-      content: (range) => {
-        const points = series(seed + 3, range, hr, 14);
-        return { kind: 'chart', unit: 'bpm', headline: String(Math.round(points.reduce((s, p) => s + p.y, 0) / points.length)), points, yMax: 120, step: 20 };
-      },
-    },
-    {
-      id: 'glucose-trend',
-      label: 'Blood glucose',
-      place: place(6, 2, 6, 5),
-      content: (range) => {
-        const points = series(seed + 4, range, glucose, 2.2);
-        return { kind: 'chart', unit: 'mmol/L', headline: String(points[points.length - 1].y), points, yMax: 14, step: 2 };
-      },
-    },
-    {
-      id: 'meds',
-      label: 'Medications today',
-      place: place(0, 7, 6, 4),
-      content: () => ({
-        kind: 'list',
-        rows: [
-          { primary: 'Metformin 500 mg', secondary: 'Oral · with breakfast', trailing: '08:00', state: 'done' },
-          { primary: 'Lisinopril 10 mg', secondary: 'Oral · once daily', trailing: '12:00', state: 'due' },
-          { primary: 'Atorvastatin 20 mg', secondary: 'Oral · at night', trailing: '21:00', state: 'later' },
-          { primary: 'Enoxaparin 40 mg', secondary: 'Subcutaneous', trailing: '22:00', state: 'later' },
-        ],
-      }),
-    },
-    { id: 'weight', label: 'Weight', place: place(6, 7, 3, 2), content: (range) => ({ kind: 'stat', value: String(weight), unit: 'kg', delta: delta(seed + 5, range, false) }) },
-    { id: 'temp', label: 'Temperature', place: place(9, 7, 3, 2), content: () => ({ kind: 'stat', value: String(temp), unit: '°C', note: temp >= 37.5 ? 'Raised' : 'Normal' }) },
-    { id: 'sleep', label: 'Sleep', place: place(6, 9, 3, 2), content: () => ({ kind: 'failed', failed: 'Wearable', loaded: 'Ward notes' }) },
-    { id: 'steps', label: 'Steps', place: place(9, 9, 3, 2), content: (range) => ({ kind: 'no-data', hint: `No steps recorded ${range === 'today' ? 'today' : `this ${range}`}` }) },
-    { id: 'fluids', label: 'Fluid balance', place: place(0, 11, 12, 2), content: () => ({ kind: 'unbound' }) },
-  ];
-}
+const knee = (): EOC => ({
+  id: 'knee',
+  title: 'Knee replacement',
+  specialty: 'orthopaedics',
+  lead: sofia,
+  status: 'closed',
+  summary: 'Right total knee replacement; full recovery',
+  since: 'Feb 2025',
+  touchpoints: [
+    tp('procedure', 'Right knee replacement', 'Uncomplicated, discharged on day 3', 'done', '14 Feb 2025', sofia),
+    tp('visit', 'Physio, 6 weeks', 'Flexion 110°, walking unaided', 'done', '28 Mar 2025', sofia),
+  ],
+});
 
-/** How many rows the tiles take up. */
-export const gridRows = (tiles: Tile[]) => Math.max(0, ...tiles.map((t) => t.place.row + t.place.h));
+const copd = (): EOC => ({
+  id: 'copd',
+  title: 'COPD exacerbation',
+  specialty: 'respiratory',
+  lead: james,
+  status: 'active',
+  summary: 'On 2 L oxygen; ==SpO₂ dipped to 88%== overnight',
+  since: '29 Nov',
+  touchpoints: [
+    tp('lab', 'Blood gas', '==pCO₂ 6.9 kPa==, mildly raised', 'review', 'Today · 06:30', james),
+    tp('medication', 'Prednisolone started', '30 mg once daily for 5 days', 'done', '29 Nov · 18:00', lena),
+    tp('imaging', 'Chest X-ray', 'Hyperinflation, no consolidation', 'done', '29 Nov · 15:10', james),
+  ],
+});
+
+const hipRehab = (): EOC => ({
+  id: 'hip-rehab',
+  title: 'Hip fracture rehab',
+  specialty: 'orthopaedics',
+  lead: sofia,
+  status: 'active',
+  summary: 'Day 4 after surgery; walking with a frame',
+  since: '28 Nov',
+  touchpoints: [
+    tp('procedure', 'Hip hemiarthroplasty', 'Left side, no complications', 'done', '28 Nov · 13:00', sofia),
+    tp('visit', 'Physio session', '20 m with a frame, pain 3/10', 'done', 'Today · 09:15', sofia),
+    tp('lab', 'Haemoglobin', '==98 g/L==, down from 121 before surgery', 'review', 'Today · 07:45', kofi),
+  ],
+});
 
 /* ---------------- patients ---------------- */
 
-const [nadia, kofi, lena, arjun, sofia, james] = PEOPLE;
-
-function patient(id: string, name: string, location: string, tags: Tag[], seed: number, extra: Partial<Patient> = {}): Patient {
-  return { id, name, location, tags, pinned: false, owner: 'me', careTeam: [nadia, kofi, lena], tiles: vitalsTemplate(seed), seed, createdAt: seed, ...extra };
+function patient(p: Omit<Patient, 'pinned' | 'owner' | 'createdAt' | 'careTeam'> & Partial<Patient>, i: number): Patient {
+  return { pinned: false, owner: 'me', careTeam: [nadia, kofi, lena], createdAt: i, ...p };
 }
 
 export function seedPatients(): Patient[] {
   return [
-    patient('amara', 'Amara Perera', 'Ward 4B · Bed 12', [TAGS.cardiac, TAGS.diabetes], 11, { pinned: true, careTeam: [nadia, kofi, lena, arjun, sofia, james] }),
-    patient('ravi', 'Ravi Jayasuriya', 'Ward 2A · Bed 3', [TAGS.respiratory], 23, { pinned: true }),
-    patient('grace', 'Grace Holloway', 'Ward 6 · Bed 8', [TAGS.postOp], 37, { careTeam: [sofia, kofi] }),
-    patient('tomas', 'Tomás Alvarez', 'Cardiology clinic', [TAGS.cardiac, TAGS.respiratory], 41),
-    patient('hana', 'Hana Sato', 'Diabetes clinic', [TAGS.diabetes], 53, { careTeam: [arjun, james] }),
-    patient('elijah', 'Elijah Brown', 'Ward 4B · Bed 2', [], 67),
-    patient('oliver', 'Oliver Grant', 'Ward 1 · Bed 5', [TAGS.postOp], 71, { owner: nadia, pinned: true }),
-    patient('ines', 'Inés Duarte', 'Respiratory clinic', [TAGS.respiratory], 83, { owner: arjun }),
+    patient(
+      {
+        id: 'amara',
+        name: 'Amara Perera',
+        age: 54,
+        sex: 'Female',
+        mrn: '204 881 7735',
+        location: 'Ward 4B · Bed 12',
+        status: 'admitted',
+        allergies: ['Penicillin'],
+        summary: 'Admitted with chest pain. ==Troponin rising==; ==penicillin allergy==. Diabetes and blood pressure under review.',
+        tags: [TAGS.cardiac, TAGS.diabetes],
+        pinned: true,
+        careTeam: [nadia, kofi, lena, arjun, sofia, james],
+        eocs: [chestPain(), diabetes(), hypertension(), knee()],
+      },
+      1,
+    ),
+    patient(
+      {
+        id: 'ravi',
+        name: 'Ravi Jayasuriya',
+        age: 67,
+        sex: 'Male',
+        mrn: '318 204 9921',
+        location: 'Ward 2A · Bed 3',
+        status: 'admitted',
+        allergies: [],
+        summary: 'COPD flare on oxygen. ==Overnight desaturation== to review on the ward round.',
+        tags: [TAGS.respiratory],
+        pinned: true,
+        careTeam: [james, kofi],
+        eocs: [copd(), hypertension()],
+      },
+      2,
+    ),
+    patient(
+      {
+        id: 'grace',
+        name: 'Grace Holloway',
+        age: 81,
+        sex: 'Female',
+        mrn: '117 650 3308',
+        location: 'Ward 6 · Bed 8',
+        status: 'admitted',
+        allergies: ['Codeine'],
+        summary: 'Recovering after a hip fracture. ==Haemoglobin dropped== after surgery.',
+        tags: [TAGS.postOp],
+        careTeam: [sofia, kofi],
+        eocs: [hipRehab()],
+      },
+      3,
+    ),
+    patient(
+      { id: 'tomas', name: 'Tomás Alvarez', age: 59, sex: 'Male', mrn: '402 118 5560', location: 'Cardiology clinic', status: 'outpatient', allergies: [], summary: 'Stable blood pressure on treatment.', tags: [TAGS.cardiac, TAGS.respiratory], eocs: [hypertension()] },
+      4,
+    ),
+    patient(
+      { id: 'hana', name: 'Hana Sato', age: 46, sex: 'Female', mrn: '511 090 2247', location: 'Diabetes clinic', status: 'outpatient', allergies: [], summary: '==HbA1c above target==; dose recently increased.', tags: [TAGS.diabetes], careTeam: [arjun, lena], eocs: [diabetes()] },
+      5,
+    ),
+    patient({ id: 'elijah', name: 'Elijah Brown', age: 72, sex: 'Male', mrn: '233 771 0094', location: 'Discharged', status: 'discharged', allergies: [], summary: 'Fully recovered after knee surgery.', tags: [], eocs: [knee()] }, 6),
+    patient(
+      { id: 'oliver', name: 'Oliver Grant', age: 38, sex: 'Male', mrn: '650 312 7781', location: 'Ward 1 · Bed 5', status: 'admitted', allergies: [], summary: 'Post-op recovery, observations stable.', tags: [TAGS.postOp], owner: nadia, pinned: true, eocs: [hipRehab()] },
+      7,
+    ),
+    patient(
+      { id: 'ines', name: 'Inés Duarte', age: 63, sex: 'Female', mrn: '709 446 1182', location: 'Respiratory clinic', status: 'outpatient', allergies: ['Latex'], summary: 'Follow-up after a COPD flare.', tags: [TAGS.respiratory], owner: arjun, eocs: [copd()] },
+      8,
+    ),
   ];
 }
 

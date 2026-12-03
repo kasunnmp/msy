@@ -135,3 +135,106 @@ export const IconGrid = (p: IconProps) => (
     <rect x="11" y="11" width="5.5" height="5.5" rx="1.5" />
   </Icon>
 );
+
+/* ---------------- canvas: specialties and touchpoints ---------------- */
+
+export const IconHeart = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10 16s-6-3.6-6-8a3.3 3.3 0 0 1 6-1.9A3.3 3.3 0 0 1 16 8c0 4.4-6 8-6 8z" />
+  </Icon>
+);
+
+export const IconDrop = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10 3.5s4.5 4.8 4.5 8a4.5 4.5 0 0 1-9 0c0-3.2 4.5-8 4.5-8z" />
+  </Icon>
+);
+
+export const IconBone = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7.6 12.4l4.8-4.8M6.5 13.5a1.8 1.8 0 1 1-2.2-2.2 1.8 1.8 0 1 1 2.6-2.4l.7.7M13.5 6.5a1.8 1.8 0 1 1 2.2 2.2 1.8 1.8 0 1 1-2.6 2.4l-.7-.7" />
+  </Icon>
+);
+
+export const IconLungs = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10 3.5v6M10 9.5l-2.2 1.6M10 9.5l2.2 1.6" />
+    <path d="M7.5 6.5c-2 0-4 4-4 7.3 0 1.3.9 1.9 2 1.6l2.4-.8c.4-.2.6-.5.6-.9V8c0-.8-.4-1.5-1-1.5zM12.5 6.5c2 0 4 4 4 7.3 0 1.3-.9 1.9-2 1.6l-2.4-.8c-.4-.2-.6-.5-.6-.9V8c0-.8.4-1.5 1-1.5z" />
+  </Icon>
+);
+
+export const IconCross = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 3.5h4v4.5h4.5v4H12v4.5H8V12H3.5V8H8z" />
+  </Icon>
+);
+
+export const IconFlask = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 3.5h4M8.5 3.5v4.2L4.6 14.3A1.5 1.5 0 0 0 5.9 16.5h8.2a1.5 1.5 0 0 0 1.3-2.2l-3.9-6.6V3.5M6.4 12h7.2" />
+  </Icon>
+);
+
+export const IconCalendar = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3.5" y="4.5" width="13" height="12" rx="2" />
+    <path d="M3.5 8.5h13M7 3v3M13 3v3" />
+  </Icon>
+);
+
+export const IconPill = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2.8" y="7.2" width="14.4" height="5.6" rx="2.8" transform="rotate(-45 10 10)" />
+    <path d="M7.9 7.9l4.2 4.2" />
+  </Icon>
+);
+
+export const IconPhone = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5.2 3.5h2.3l1.2 3-1.5 1a8 8 0 0 0 4.3 4.3l1-1.5 3 1.2v2.3a1.5 1.5 0 0 1-1.6 1.5A12 12 0 0 1 3.7 5.1a1.5 1.5 0 0 1 1.5-1.6z" />
+  </Icon>
+);
+
+export const IconChat = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 5.5A2 2 0 0 1 6 3.5h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-3.5 3v-3H6a2 2 0 0 1-2-2z" />
+  </Icon>
+);
+
+export const IconScan = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2M13 3.5h2A1.5 1.5 0 0 1 16.5 5v2M16.5 13v2a1.5 1.5 0 0 1-1.5 1.5h-2M7 16.5H5A1.5 1.5 0 0 1 3.5 15v-2M7 10h6" />
+  </Icon>
+);
+
+export const IconScalpel = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M16 4l-7.5 7.5M8.5 11.5l-1.8 1.8c-1 1-2.6 1.3-3.2.7 2-.5 2.6-1.6 3.4-4.2l1.6-.3z" />
+  </Icon>
+);
+
+export const IconClock = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="10" cy="10" r="6.5" />
+    <path d="M10 6.5V10l2.2 1.5" />
+  </Icon>
+);
+
+export const IconAlertCircle = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="10" cy="10" r="6.5" />
+    <path d="M10 6.8v3.7M10 13.2v.1" strokeWidth={1.8} />
+  </Icon>
+);
+
+export const IconMinus = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 10h10" strokeWidth={1.8} />
+  </Icon>
+);
+
+export const IconFit = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4" />
+  </Icon>
+);
