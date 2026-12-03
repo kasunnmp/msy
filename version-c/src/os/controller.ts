@@ -82,11 +82,21 @@ export interface ControllerOptions {
   now?: () => number;
 }
 
+/** The Patients app opens as a large window (the Reporting sheet: 1208 × 638), centred. */
+function patientsWindowFrame() {
+  const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
+  const vh = typeof window === 'undefined' ? 900 : window.innerHeight;
+  const width = Math.max(760, Math.min(1208, vw - 120));
+  const height = Math.max(480, Math.min(720, vh - 190));
+  return { x: Math.max(0, Math.round((vw - width) / 2)), y: 74, width, height };
+}
+
 const APP_TITLES: Record<AppId, string> = {
   workspace: 'Workspace',
   mail: 'Mail',
   messages: 'Messages',
   files: 'Files',
+  patients: 'Patients',
 };
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -580,6 +590,7 @@ export class OSController {
       height: 340,
       z,
       text: '',
+      ...(appId === 'patients' ? patientsWindowFrame() : {}),
     };
     this.set({ windows: [...this.state.windows, win] });
   }

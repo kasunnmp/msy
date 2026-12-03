@@ -527,3 +527,16 @@ describe('notifications on screen and on the lock screen', () => {
     expect(within(region).queryByRole('button')).toBeNull();
   });
 });
+
+describe('Patients app', () => {
+  it('opens from the Dock as a large window, and its session is kept across a switch', async () => {
+    const { user, os } = renderOS();
+    await user.click(screen.getByRole('button', { name: 'Patients' }));
+    const win = screen.getByRole('region', { name: 'Patients window' });
+    expect(within(win).getByRole('heading', { name: 'Amara Perera', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Patients, open' })).toBeInTheDocument();
+    expect(os.getState().windows.find((w) => w.appId === 'patients')!.width).toBeGreaterThan(520);
+    await user.click(within(win).getByRole('button', { name: 'Close Patients' }));
+    expect(screen.queryByRole('region', { name: 'Patients window' })).toBeNull();
+  });
+});

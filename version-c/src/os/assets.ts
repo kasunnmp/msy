@@ -35,6 +35,7 @@ export const assets = {
     app1: a('app-1.png'),
     app2: a('app-2.png'),
     app3: a('app-3.png'),
+    patients: a('app-patients.svg'),
     folder: ['793e1', '35536', 'd01da', '2b9e4', 'f6c66', 'fd006'].map((h) => a(`folder-${h}.png`)),
     person1: a('dock-person-1.png'),
     person2: a('dock-person-2.png'),

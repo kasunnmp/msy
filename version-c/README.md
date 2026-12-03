@@ -41,6 +41,19 @@ URL parameters for testing:
 
 If someone switches back to their own account within 5 minutes of leaving it, from a signed-in desktop, the passkey is not asked again. After 5 minutes it is. The pass is issued only from a real passkey sign-in, used once, and dropped whenever the device locks (Lock screen, All accounts, Log out), so a locked device always asks for the passkey. See `RecentPass` in `src/os/passkey.ts`.
 
+## Patients app
+
+Open **Patients** from the Dock (the red heart). It follows the Reporting app's design: each patient has a **Patient Card**, a dashboard of tiles on a 12-column grid with 64px rows. All patients in it are fictional.
+
+- **Sidebar:** *My patients* and *Shared with me* (shown only when something is shared). Pinned cards come first; hover a row to pin or unpin it; *View all* shows the rest. **+** starts a new, empty card.
+- **Header:** title with Tag dots, a caret menu (Info, Rename, Pin, Share, Auto refresh, Export, Duplicate, Move to Trash) and pin. Click **Refreshed 1m ago** to refresh the whole card. On the right are **Edit**, the care-team avatars (4, then +N; they open Share) and **Export** (PDF, HTML, Markdown, CSV, Print).
+- **Range:** Today, Week and Month, plus a menu with Last week, Last month, This year and Save view. Deltas name the period they compare with.
+- **Tiles:** stats with a delta, a red alert tile, line charts (hover or arrow keys for exact values), and a medication list. Hover a tile and its footer becomes a grey pill that refreshes just that tile; its ⋮ menu exports it as PDF, PNG or CSV, with a progress toast you can cancel. A failed tile names which source failed and which loaded; there are also *No data* and *Not connected* tiles, and export is off for all three.
+- **Edit:** shows the grid; each tile's menu has Duplicate and Delete.
+- **Cara, the Care Minion:** the pill at the bottom left opens a chat.
+
+Shared cards are read-only: no Edit, Rename, Share or Trash.
+
 ## Deploy (Vercel)
 
 This folder is its own Vercel project. In Vercel: **Add New → Project**, import

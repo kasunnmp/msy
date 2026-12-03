@@ -63,6 +63,7 @@ export function Dock({ openApps, onOpen }: DockProps) {
             <img src={assets.dock.files} alt="" width={54} height={52} />
             {openApps.has('files') && <img className="dock-app__active" src={assets.dock.active} alt="" aria-hidden="true" />}
           </button>
+          <AppButton app="patients" label="Patients" src={assets.dock.patients} open={openApps.has('patients')} onOpen={onOpen} />
           <button type="button" className="dock-folder" aria-label="App folder">
             <span className="dock-folder__grid" aria-hidden="true">
               <span className="dock-folder__icon">

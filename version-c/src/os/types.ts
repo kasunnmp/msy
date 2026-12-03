@@ -32,7 +32,7 @@ export interface Account {
   credentialIds: string[];
 }
 
-export type AppId = 'workspace' | 'mail' | 'messages' | 'files';
+export type AppId = 'workspace' | 'mail' | 'messages' | 'files' | 'patients';
 
 export interface AppWindow {
   id: string;
