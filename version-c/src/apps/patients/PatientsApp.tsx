@@ -4,7 +4,6 @@ import { useNow } from '../../components/useNow';
 import {
   gridRows,
   isMine,
-  RANGE_LABEL,
   refreshedLabel,
   seedPatients,
   vitalsTemplate,
@@ -19,7 +18,6 @@ import {
   IconClose,
   IconExport,
   IconGrid,
-  IconHistory,
   IconLink,
   IconPencil,
   IconPerson,
@@ -331,7 +329,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const now = useNow(15_000).getTime();
   const [patients, setPatients] = useState<Patient[]>(seedPatients);
   const [selectedId, setSelectedId] = useState<string | null>('amara');
-  const [range, setRange] = useState<Range>('today');
+  // The range control is hidden for now: cards show today.
+  const range: Range = 'today';
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState<Record<string, boolean>>({});
@@ -484,14 +483,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     onSelect: () => patient && runExport(f, patient.name),
   }));
 
-  const rangeItems = [
-    { label: 'Last week', onSelect: () => setRange('week') },
-    { label: 'Last month', onSelect: () => setRange('month') },
-    { label: 'This year', onSelect: () => setRange('year'), checked: range === 'year' },
-    { divider: true as const },
-    { label: 'Save view', onSelect: () => showToast(`Saved “${RANGE_LABEL[range]}” as the default view`) },
-  ];
-
   /* ---------- tiles in edit mode ---------- */
 
   const editTiles = (p: Patient, fn: (tiles: Tile[]) => Tile[]) => update(p.id, (x) => ({ tiles: fn(x.tiles) }));
@@ -631,20 +622,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                 </div>
               </div>
 
-              <div className="pt-range">
-                <div className="pt-segmented" role="tablist" aria-label="Time range">
-                  {(['today', 'week', 'month'] as const).map((r) => (
-                    <button key={r} type="button" role="tab" aria-selected={range === r} className={`pt-segmented__tab${range === r ? ' is-active' : ''}`} onClick={() => setRange(r)}>
-                      {RANGE_LABEL[r]}
-                    </button>
-                  ))}
-                  <span className="pt-segmented__sep" aria-hidden="true" />
-                  <MenuButton label="More time ranges" items={rangeItems} className="pt-segmented__menu" align="left">
-                    <IconHistory size={20} />
-                  </MenuButton>
-                </div>
-                {range === 'year' && <span className="pt-chip">This year</span>}
-              </div>
             </header>
 
             <div className={`pt-body${editing ? ' is-editing' : ''}`}>

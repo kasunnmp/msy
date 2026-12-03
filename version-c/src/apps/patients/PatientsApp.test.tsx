@@ -20,7 +20,7 @@ describe('Patients app', () => {
     expect(screen.getByRole('heading', { name: 'Amara Perera', level: 2 })).toBeInTheDocument();
     expect(screen.getAllByRole('article').length).toBeGreaterThanOrEqual(10);
     expect(within(tile('Lab alerts')).getByText('Needs review')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Today' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tablist', { name: 'Time range' })).not.toBeInTheDocument();
   });
 
   it('sidebar: My patients and Shared with me, pinned first, and View all', async () => {
@@ -86,17 +86,6 @@ describe('Patients app', () => {
     expect(within(tile('Fluid balance')).getByText('Not connected to data yet')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sleep options' }));
     expect(screen.getByRole('menuitem', { name: 'Export as PDF' })).toHaveAttribute('aria-disabled', 'true');
-  });
-
-  it('range tabs change the comparison period; the menu offers more ranges', async () => {
-    const { user } = setup();
-    expect(within(tile('Weight')).getByText(/vs yesterday/)).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Week' }));
-    expect(within(tile('Weight')).getByText(/vs last week/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'More time ranges' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'This year' }));
-    expect(within(tile('Weight')).getByText(/vs last year/)).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Week' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('title menu: rename, auto refresh, duplicate, move to Trash', async () => {
