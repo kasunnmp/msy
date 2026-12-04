@@ -106,7 +106,8 @@ function PatientList({
   const shown = patients.filter((p) => matches(p, query)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.createdAt - b.createdAt);
   return (
     <section className="pt-nav__section" aria-label="All patients">
-      <h2 className="pt-nav__heading">{query.trim() ? `${shown.length} found` : 'All patients'}</h2>
+      {/* No heading; only a count while searching. */}
+      {query.trim() && <h2 className="pt-nav__heading">{shown.length} found</h2>}
       {shown.length === 0 && <p className="pt-nav__empty">No patients match “{query.trim()}”.</p>}
       <ul className="pt-nav__list">
         {shown.map((p) => (
