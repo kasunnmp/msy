@@ -1,0 +1,669 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Highlighted, KIND_LABEL } from './Canvas';
+import { needsYou, type EOC, type Patient, type Touchpoint } from './data';
+import { IconArrow, IconClose, IconGrid, IconPencil, IconPlus } from './icons';
+import { MenuButton } from './Menu';
+import { eocSubtitle, newId, today, touchpointValues, updatedLabel, type ListItem, type RecordDoc, type RecordRef, type Section, type Tone } from './records';
+
+interface Props {
+  patient: Patient;
+  record: RecordRef;
+  doc: RecordDoc;
+  now: number;
+  readOnly: boolean;
+  onDoc: (fn: (d: RecordDoc) => RecordDoc) => void;
+  onUpdateEoc: (eocId: string, patch: Partial<EOC>) => void;
+  onUpdateTp: (eocId: string, tpId: string, patch: Partial<Touchpoint>) => void;
+  /** Open another record, or null for the patient canvas. */
+  onOpen: (r: RecordRef | null) => void;
+}
+
+/* ---------------- small pieces ---------------- */
+
+function Pill({ tone = 'grey', children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={`pt-pill pt-pill--${tone}`}>{children}</span>;
+}
+
+const TP_STATUS: Record<Touchpoint['status'], [Tone, string]> = { done: ['green', 'Done'], scheduled: ['blue', 'Scheduled'], review: ['red', 'Review'] };
+
+function OpenArrow() {
+  return (
+    <span className="pt-open-arrow" aria-hidden="true">
+      <IconArrow dir="up" size={14} />
+    </span>
+  );
+}
+
+/** Edits to a section: stamp it and add a line to the activity log. */
+function touch(d: RecordDoc, id: string, log?: [string, string]): RecordDoc {
+  const sections = { ...d.sections, [id]: { ...d.sections[id], updatedAt: Date.now() } };
+  if (log && sections.log) {
+    sections.log = { ...sections.log, updatedAt: Date.now(), items: [{ id: newId(), title: log[0], detail: log[1], date: 'Just now' }, ...sections.log.items] };
+  }
+  return { ...d, sections };
+}
+
+/* ---------------- a section card ---------------- */
+
+interface CardProps {
+  section: Section;
+  now: number;
+  readOnly: boolean;
+  /** Edit (fields) or Add (list items). */
+  action?: 'edit' | 'add';
+  editing: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+  dragProps: {
+    onDragStart: (e: React.DragEvent) => void;
+    onDragEnd: () => void;
+  };
+  dropHint: 'before' | 'after' | null;
+  onDragOver: (e: React.DragEvent) => void;
+  onDrop: (e: React.DragEvent) => void;
+  children: ReactNode;
+}
+
+function SectionCard({ section, now, readOnly, action, editing, onEdit, onClose, dragProps, dropHint, onDragOver, onDrop, children }: CardProps) {
+  const ref = useRef<HTMLElement>(null);
+  return (
+    <section
+      ref={ref}
+      className={`pt-sec${dropHint ? ` is-drop-${dropHint}` : ''}${editing ? ' is-editing' : ''}`}
+      aria-label={section.title}
+      data-section={section.id}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      <header className="pt-sec__header">
+        <span
+          className="pt-sec__handle"
+          draggable
+          title="Drag to move"
+          aria-hidden="true"
+          onDragStart={(e) => {
+            if (ref.current) e.dataTransfer.setDragImage(ref.current, 20, 20);
+            dragProps.onDragStart(e);
+          }}
+          onDragEnd={dragProps.onDragEnd}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12">
+            {[2, 6, 10].flatMap((x) => [3, 9].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.1" fill="currentColor" />))}
+          </svg>
+        </span>
+        <h3 className="pt-sec__title">{section.title}</h3>
+        <span className="pt-sec__actions">
+          {action === 'edit' && !readOnly && (
+            <button type="button" className="pt-sec__btn" onClick={onEdit} aria-pressed={editing} aria-label={`Edit ${section.title}`}>
+              <IconPencil size={14} />
+              Edit
+            </button>
+          )}
+          {action === 'add' && !readOnly && (
+            <button type="button" className="pt-sec__btn" onClick={onEdit} aria-label={`Add to ${section.title}`}>
+              <IconPlus size={14} />
+              Add
+            </button>
+          )}
+          <button type="button" className="pt-sec__close" aria-label={`Hide ${section.title}`} title="Hide card" onClick={onClose}>
+            <IconClose size={14} />
+          </button>
+        </span>
+      </header>
+      <div className="pt-sec__body">{children}</div>
+      <footer className="pt-sec__footer">{section.kind === 'log' ? 'Updated just now' : updatedLabel(section.updatedAt, now)}</footer>
+    </section>
+  );
+}
+
+/* ---------------- forms ---------------- */
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="pt-field">
+      <span className="pt-field__label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function FormButtons({ onCancel, save = 'Save' }: { onCancel: () => void; save?: string }) {
+  return (
+    <div className="pt-form__buttons">
+      <button type="button" className="pt-button pt-button--small" onClick={onCancel}>
+        Cancel
+      </button>
+      <button type="submit" className="pt-button pt-button--small pt-button--primary">
+        {save}
+      </button>
+    </div>
+  );
+}
+
+function AddItemForm({ onAdd, onCancel, sectionTitle }: { onAdd: (title: string, detail: string) => void; onCancel: () => void; sectionTitle: string }) {
+  return (
+    <form
+      className="pt-form pt-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const title = String(f.get('title') ?? '').trim();
+        if (title) onAdd(title, String(f.get('detail') ?? '').trim());
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), onCancel())}
+    >
+      <input name="title" className="pt-input" aria-label={`New ${sectionTitle.toLowerCase()} title`} placeholder="Title" autoFocus />
+      <input name="detail" className="pt-input" aria-label={`New ${sectionTitle.toLowerCase()} detail`} placeholder="Details (optional)" />
+      <FormButtons onCancel={onCancel} save="Add" />
+    </form>
+  );
+}
+
+/* ---------------- the page ---------------- */
+
+export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdateEoc, onUpdateTp, onOpen }: Props) {
+  const eoc = patient.eocs.find((e) => e.id === record.eocId)!;
+  const tp = record.kind === 'tp' ? eoc.touchpoints.find((t) => t.id === record.tpId) ?? null : null;
+  const [editing, setEditing] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [hint, setHint] = useState<{ id: string; pos: 'before' | 'after' } | { col: number } | null>(null);
+
+  // Another record: nothing is being edited there.
+  useEffect(() => setEditing(null), [doc.key]);
+
+  const visible = new Set(doc.columns.flat());
+  const hidden = Object.values(doc.sections).filter((s) => !visible.has(s.id));
+
+  const hide = (id: string) => {
+    if (editing === id) setEditing(null);
+    onDoc((d) => ({ ...d, columns: d.columns.map((c) => c.filter((x) => x !== id)) }));
+  };
+  const show = (id: string) => onDoc((d) => ({ ...d, columns: d.columns.map((c, i) => (i === 0 ? [id, ...c] : c)) }));
+  const tidy = () => onDoc((d) => ({ ...d, columns: d.initial.map((c) => [...c]) }));
+
+  const move = (id: string, col: number, index: number) =>
+    onDoc((d) => {
+      const columns = d.columns.map((c) => c.filter((x) => x !== id));
+      columns[col] = [...columns[col].slice(0, index), id, ...columns[col].slice(index)];
+      return { ...d, columns };
+    });
+
+  const dropOn = (targetId: string, pos: 'before' | 'after') => {
+    if (!drag || drag === targetId) return;
+    const col = doc.columns.findIndex((c) => c.includes(targetId));
+    const without = doc.columns[col].filter((x) => x !== drag);
+    const i = without.indexOf(targetId) + (pos === 'after' ? 1 : 0);
+    move(drag, col, i);
+  };
+
+  const setItems = (id: string, fn: (items: ListItem[]) => ListItem[], log?: [string, string]) =>
+    onDoc((d) => touch({ ...d, sections: { ...d.sections, [id]: { ...d.sections[id], items: fn(d.sections[id].items) } } }, id, log));
+
+  const addTouchpoint = () => {
+    const t: Touchpoint = { id: `t-new-${newId()}`, kind: 'visit', title: 'New appointment', detail: 'Add the reason for the visit', status: 'scheduled', when: today(), by: eoc.lead };
+    onUpdateEoc(eoc.id, { touchpoints: [...eoc.touchpoints, t] });
+    onOpen({ kind: 'tp', eocId: eoc.id, tpId: t.id });
+  };
+
+  const requestAdd = (id: string) => {
+    if (!visible.has(id)) show(id);
+    setEditing(id);
+  };
+
+  /* ---------- section bodies ---------- */
+
+  const body = (s: Section): ReactNode => {
+    const isEditing = editing === s.id;
+    const stop = () => setEditing(null);
+
+    switch (s.kind) {
+      case 'details': {
+        if (tp) {
+          if (isEditing)
+            return (
+              <form
+                className="pt-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  onUpdateTp(eoc.id, tp.id, {
+                    title: String(f.get('title')).trim() || tp.title,
+                    when: String(f.get('when')).trim() || tp.when,
+                    status: f.get('status') as Touchpoint['status'],
+                  });
+                  onDoc((d) => touch(d, s.id, ['Edited touchpoint', tp.title]));
+                  stop();
+                }}
+              >
+                <Field label="Title">
+                  <input name="title" className="pt-input" defaultValue={tp.title} autoFocus />
+                </Field>
+                <Field label="When">
+                  <input name="when" className="pt-input" defaultValue={tp.when} />
+                </Field>
+                <Field label="Status">
+                  <select name="status" className="pt-input" defaultValue={tp.status}>
+                    <option value="scheduled">Scheduled</option>
+                    <option value="review">Needs review</option>
+                    <option value="done">Done</option>
+                  </select>
+                </Field>
+                <FormButtons onCancel={stop} />
+              </form>
+            );
+          return (
+            <>
+              <p className="pt-sec__name">{tp.title}</p>
+              <p className="pt-sec__meta">
+                {KIND_LABEL[tp.kind]} · {tp.when}
+              </p>
+              <dl className="pt-kv">
+                <dt>Status</dt>
+                <dd>
+                  <Pill tone={TP_STATUS[tp.status][0]}>{TP_STATUS[tp.status][1]}</Pill>
+                </dd>
+                <dt>Recorded by</dt>
+                <dd>{tp.by.name}</dd>
+                <dt>MRN</dt>
+                <dd>{patient.mrn}</dd>
+              </dl>
+            </>
+          );
+        }
+        if (isEditing)
+          return (
+            <form
+              className="pt-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                onUpdateEoc(eoc.id, {
+                  title: String(f.get('title')).trim() || eoc.title,
+                  since: String(f.get('since')).trim() || eoc.since,
+                  status: f.get('status') as EOC['status'],
+                  summary: String(f.get('summary')).trim() || eoc.summary,
+                });
+                onDoc((d) => touch(d, s.id, ['Edited episode of care', eoc.title]));
+                stop();
+              }}
+            >
+              <Field label="Title">
+                <input name="title" className="pt-input" defaultValue={eoc.title} autoFocus />
+              </Field>
+              <Field label="Since">
+                <input name="since" className="pt-input" defaultValue={eoc.since} />
+              </Field>
+              <Field label="Status">
+                <select name="status" className="pt-input" defaultValue={eoc.status}>
+                  <option value="active">Active</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </Field>
+              <Field label="Summary (wrap ==text== to highlight)">
+                <textarea name="summary" className="pt-input pt-input--area" defaultValue={eoc.summary} rows={3} />
+              </Field>
+              <FormButtons onCancel={stop} />
+            </form>
+          );
+        return (
+          <>
+            <p className="pt-sec__name">{eoc.title}</p>
+            <p className="pt-sec__meta">{eocSubtitle(eoc)}</p>
+            <dl className="pt-kv">
+              <dt>Status</dt>
+              <dd>{eoc.status === 'active' ? <Pill tone="blue">Active</Pill> : <Pill tone="green">Closed</Pill>}</dd>
+              <dt>Since</dt>
+              <dd>{eoc.since}</dd>
+              <dt>MRN</dt>
+              <dd>{patient.mrn}</dd>
+            </dl>
+            <p className="pt-box">
+              <Highlighted text={eoc.summary} />
+            </p>
+          </>
+        );
+      }
+
+      case 'summary': {
+        const waiting = needsYou(eoc);
+        const scheduled = eoc.touchpoints.filter((t) => t.status === 'scheduled').length;
+        return (
+          <>
+            <div className="pt-stats">
+              <div className="pt-stat">
+                <b>{eoc.touchpoints.length}</b>
+                <span>Touchpoints</span>
+              </div>
+              <div className={`pt-stat${waiting ? ' is-alert' : ''}`}>
+                <b>{waiting}</b>
+                <span>Need you</span>
+              </div>
+              <div className="pt-stat">
+                <b>{scheduled}</b>
+                <span>Scheduled</span>
+              </div>
+            </div>
+            <p className="pt-box">
+              Summary: <Highlighted text={patient.summary} />
+            </p>
+            {isEditing ? (
+              <form
+                className="pt-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const v = String(new FormData(e.currentTarget).get('sticky')).trim();
+                  onDoc((d) => touch({ ...d, sticky: v }, s.id, ['Edited sticky note', v || 'Removed']));
+                  stop();
+                }}
+              >
+                <Field label="Sticky note">
+                  <input name="sticky" className="pt-input" defaultValue={doc.sticky} autoFocus />
+                </Field>
+                <FormButtons onCancel={stop} />
+              </form>
+            ) : (
+              doc.sticky && <p className="pt-sticky">Sticky: {doc.sticky}</p>
+            )}
+          </>
+        );
+      }
+
+      case 'findings': {
+        const values = tp ? touchpointValues(tp) : [];
+        if (isEditing && tp)
+          return (
+            <form
+              className="pt-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = String(new FormData(e.currentTarget).get('detail')).trim();
+                if (v) onUpdateTp(eoc.id, tp.id, { detail: v });
+                onDoc((d) => touch(d, s.id, [`Edited ${s.title.toLowerCase()}`, tp.title]));
+                stop();
+              }}
+            >
+              <Field label="Findings (wrap ==text== to highlight)">
+                <textarea name="detail" className="pt-input pt-input--area" defaultValue={tp.detail} rows={3} autoFocus />
+              </Field>
+              <FormButtons onCancel={stop} />
+            </form>
+          );
+        return (
+          <>
+            {values.length > 0 && (
+              <div className="pt-stats">
+                {values.map(([k, v], i) => (
+                  <div key={k} className={`pt-stat${i === 0 && tp?.status === 'review' ? ' is-alert' : ''}`}>
+                    <b className="pt-stat__value">{v}</b>
+                    <span>{k}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="pt-box">{tp && <Highlighted text={tp.detail} />}</p>
+            {doc.sticky && <p className="pt-sticky">Sticky: {doc.sticky}</p>}
+          </>
+        );
+      }
+
+      case 'touchpoints':
+        return (
+          <>
+            <p className="pt-sec__hint">Click a touchpoint to open it.</p>
+            <ul className="pt-rows pt-rows--rail">
+              {eoc.touchpoints.map((t) => (
+                <li key={t.id}>
+                  <button type="button" className="pt-row pt-row--link" aria-label={`Open ${t.title}`} onClick={() => onOpen({ kind: 'tp', eocId: eoc.id, tpId: t.id })}>
+                    <span className="pt-row__main">
+                      <span className="pt-row__title">{t.title}</span>
+                      <span className="pt-row__mono">
+                        {t.when} · {KIND_LABEL[t.kind]}
+                      </span>
+                    </span>
+                    <Pill tone={TP_STATUS[t.status][0]}>{TP_STATUS[t.status][1]}</Pill>
+                    <OpenArrow />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {!readOnly && (
+              <button type="button" className="pt-dashed" onClick={addTouchpoint}>
+                + New touchpoint
+              </button>
+            )}
+          </>
+        );
+
+      case 'episode':
+        return (
+          <button type="button" className="pt-row pt-row--link" aria-label={`Open ${eoc.title}`} onClick={() => onOpen({ kind: 'eoc', eocId: eoc.id })}>
+            <span className="pt-row__main">
+              <span className="pt-row__title">{eoc.title}</span>
+              <span className="pt-row__mono">
+                {eoc.touchpoints.length} touchpoints · since {eoc.since}
+              </span>
+            </span>
+            {eoc.status === 'active' ? <Pill tone="blue">Active</Pill> : <Pill tone="green">Closed</Pill>}
+            <OpenArrow />
+          </button>
+        );
+
+      case 'team': {
+        const team = [eoc.lead, ...patient.careTeam.filter((p) => p.id !== eoc.lead.id)];
+        return (
+          <ul className="pt-rows">
+            {team.map((p, i) => (
+              <li key={p.id} className="pt-row">
+                <img className="pt-avatar" src={p.avatar} alt="" />
+                <span className="pt-row__main">
+                  <span className="pt-row__title">{p.name}</span>
+                  <span className="pt-row__detail">{p.role}</span>
+                </span>
+                {i === 0 ? <Pill tone="blue">Lead</Pill> : null}
+              </li>
+            ))}
+          </ul>
+        );
+      }
+
+      case 'log':
+        return (
+          <ul className="pt-log">
+            {s.items.map((it) => (
+              <li key={it.id}>
+                <span className="pt-row__main">
+                  <span className="pt-row__title">{it.title}</span>
+                  <span className="pt-row__detail">{it.detail}</span>
+                </span>
+                <span className="pt-row__mono">{it.date}</span>
+              </li>
+            ))}
+          </ul>
+        );
+
+      case 'list':
+      case 'checklist': {
+        const checklist = s.kind === 'checklist';
+        return (
+          <>
+            {isEditing && (
+              <AddItemForm
+                sectionTitle={s.title}
+                onCancel={stop}
+                onAdd={(title, detail) => {
+                  setItems(s.id, (items) => [{ id: newId(), title, detail, date: 'Today', ...(checklist ? { done: false } : { tag: 'New', tone: 'blue' as Tone }) }, ...items], [`Added to ${s.title.toLowerCase()}`, title]);
+                  stop();
+                }}
+              />
+            )}
+            {s.items.length === 0 && !isEditing && <p className="pt-sec__hint">Nothing here yet.</p>}
+            <ul className="pt-rows">
+              {s.items.map((it) => (
+                <li key={it.id} className={`pt-row pt-row--item${it.done ? ' is-done' : ''}`}>
+                  {checklist && (
+                    <input
+                      type="checkbox"
+                      className="pt-check"
+                      checked={!!it.done}
+                      disabled={readOnly}
+                      aria-label={`${it.title}, done`}
+                      onChange={() => setItems(s.id, (items) => items.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)), [it.done ? 'Reopened' : 'Completed', it.title])}
+                    />
+                  )}
+                  <span className="pt-row__main">
+                    <span className="pt-row__title">
+                      {it.title}
+                      {it.tag && <Pill tone={it.tone}>{it.tag}</Pill>}
+                    </span>
+                    {it.detail && <span className="pt-row__detail">{it.detail}</span>}
+                    <span className="pt-row__mono">{it.date}</span>
+                  </span>
+                  {!readOnly && (
+                    <button type="button" className="pt-row__delete" aria-label={`Delete ${it.title}`} onClick={() => setItems(s.id, (items) => items.filter((x) => x.id !== it.id), [`Deleted from ${s.title.toLowerCase()}`, it.title])}>
+                      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                        <path d="M4 6h12M8 6V4.5h4V6M6 6l.7 10h6.6L14 6M8.5 9v4.5M11.5 9v4.5" />
+                      </svg>
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        );
+      }
+    }
+  };
+
+  const actionFor = (s: Section): 'edit' | 'add' | undefined =>
+    s.kind === 'details' || s.kind === 'summary' || (s.kind === 'findings' && tp) ? 'edit' : s.kind === 'list' || s.kind === 'checklist' ? 'add' : undefined;
+
+  const title = tp ? tp.title : eoc.title;
+  const status = tp ? TP_STATUS[tp.status] : eoc.status === 'active' ? (['blue', 'Active'] as [Tone, string]) : (['green', 'Closed'] as [Tone, string]);
+
+  return (
+    <div className="pt-record">
+      <div className="pt-record__bar">
+        <nav className="pt-crumbs" aria-label="Breadcrumb">
+          <button type="button" className="pt-crumb" onClick={() => onOpen(null)}>
+            <span className="pt-crumb__back" aria-hidden="true">
+              <IconArrow dir="up" size={14} />
+            </span>
+            {patient.name}
+          </button>
+          <span aria-hidden="true">/</span>
+          {tp ? (
+            <>
+              <button type="button" className="pt-crumb" onClick={() => onOpen({ kind: 'eoc', eocId: eoc.id })}>
+                {eoc.title}
+              </button>
+              <span aria-hidden="true">/</span>
+              <span className="pt-crumb is-current" aria-current="page">
+                {tp.title}
+              </span>
+            </>
+          ) : (
+            <span className="pt-crumb is-current" aria-current="page">
+              {eoc.title}
+            </span>
+          )}
+        </nav>
+        <span className="pt-record__kind">{tp ? KIND_LABEL[tp.kind] : 'Episode of care'}</span>
+        <Pill tone={status[0]}>{status[1]}</Pill>
+        {readOnly && <span className="pt-chip">View only</span>}
+        <button type="button" className="pt-button pt-button--small pt-record__done" onClick={() => onOpen(null)}>
+          Done
+        </button>
+      </div>
+
+      <div className="pt-board" role="region" aria-label={`${title} sections`}>
+        <div className="pt-toolbar" role="toolbar" aria-label="Layout" aria-orientation="vertical">
+          <MenuButton
+            label="Show a hidden card"
+            className="pt-toolbar__btn pt-toolbar__btn--primary"
+            title={hidden.length ? 'Show a hidden card' : 'No hidden cards'}
+            disabled={!hidden.length}
+            items={hidden.map((s) => ({ label: s.title, onSelect: () => show(s.id) }))}
+          >
+            <IconPlus size={20} />
+          </MenuButton>
+          {doc.sections.notes && !readOnly && (
+            <button type="button" className="pt-toolbar__btn" aria-label="Add a note" title="Add a note" onClick={() => requestAdd('notes')}>
+              <span className="pt-toolbar__t">T</span>
+            </button>
+          )}
+          <span className="pt-toolbar__sep" aria-hidden="true" />
+          <button type="button" className="pt-toolbar__btn" aria-label="Tidy up" title="Tidy up: put every card back" onClick={tidy}>
+            <IconGrid size={18} />
+          </button>
+        </div>
+
+        <div className="pt-board__scroll">
+        <div className="pt-board__columns">
+          {doc.columns.map((col, ci) => (
+            <div
+              key={ci}
+              className={`pt-board__col${hint && 'col' in hint && hint.col === ci ? ' is-drop' : ''}`}
+              onDragOver={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                if ((e.target as HTMLElement).closest('.pt-sec')) return;
+                setHint({ col: ci });
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (drag && !(e.target as HTMLElement).closest('.pt-sec')) move(drag, ci, doc.columns[ci].filter((x) => x !== drag).length);
+                setHint(null);
+              }}
+            >
+              {col.map((id) => {
+                const s = doc.sections[id];
+                const h = hint && 'id' in hint && hint.id === id ? hint.pos : null;
+                return (
+                  <SectionCard
+                    key={id}
+                    section={s}
+                    now={now}
+                    readOnly={readOnly}
+                    action={actionFor(s)}
+                    editing={editing === id}
+                    onEdit={() => setEditing(editing === id ? null : id)}
+                    onClose={() => hide(id)}
+                    dragProps={{
+                      onDragStart: (e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', id);
+                        setDrag(id);
+                      },
+                      onDragEnd: () => {
+                        setDrag(null);
+                        setHint(null);
+                      },
+                    }}
+                    dropHint={drag && drag !== id ? h : null}
+                    onDragOver={(e) => {
+                      if (!drag) return;
+                      e.preventDefault();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setHint({ id, pos: e.clientY < r.top + r.height / 2 ? 'before' : 'after' });
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (h) dropOn(id, h);
+                      setHint(null);
+                    }}
+                  >
+                    {body(s)}
+                  </SectionCard>
+                );
+              })}
+              {col.length === 0 && <div className="pt-board__empty">Drop a card here</div>}
+            </div>
+          ))}
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

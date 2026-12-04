@@ -2,7 +2,9 @@ import './patients.css';
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useNow } from '../../components/useNow';
 import { PatientCanvas } from './Canvas';
-import { isMine, needsYou, refreshedLabel, seedPatients, SPECIALTY_LABEL, type Patient, type Tag } from './data';
+import { isMine, needsYou, refreshedLabel, seedPatients, SPECIALTY_LABEL, type EOC, type Patient, type Tag, type Touchpoint } from './data';
+import { eocDoc, recordKey, tpDoc, type RecordDoc, type RecordRef } from './records';
+import { RecordView } from './RecordView';
 import {
   IconCaret,
   IconChevron,
@@ -329,6 +331,10 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>('amara');
   /** The episode open on each patient's canvas. */
   const [openEoc, setOpenEoc] = useState<Record<string, string>>({});
+  /** An episode or touchpoint open on its record page (null: the patient canvas). */
+  const [record, setRecord] = useState<RecordRef | null>(null);
+  /** Record pages keep their layout and edits while the app is open. */
+  const [docs, setDocs] = useState<Record<string, RecordDoc>>({});
   const [renaming, setRenaming] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -412,6 +418,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const select = (id: string) => {
     setSelectedId(id);
     setRenaming(false);
+    setRecord(null);
   };
 
   const togglePin = (id: string) => {
@@ -455,6 +462,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     const rest = patients.filter((x) => x.id !== p.id);
     setPatients(rest);
     setSelectedId(rest.find(isMine)?.id ?? rest[0]?.id ?? null);
+    setRecord(null);
     showToast(`${p.name} moved to Trash`);
   };
 
@@ -482,6 +490,33 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
 
   /** The open episode: the one chosen, or else the first that needs someone, or else the first. */
   const eocId = patient ? (openEoc[patient.id] ?? (patient.eocs.find((e) => needsYou(e) > 0) ?? patient.eocs[0])?.id ?? null) : null;
+  /* ---------- record pages ---------- */
+
+  const updateEoc = (pid: string, eid: string, patch: Partial<EOC>) => update(pid, (p) => ({ eocs: p.eocs.map((e) => (e.id === eid ? { ...e, ...patch } : e)) }));
+  const updateTp = (pid: string, eid: string, tid: string, patch: Partial<Touchpoint>) =>
+    update(pid, (p) => ({ eocs: p.eocs.map((e) => (e.id === eid ? { ...e, touchpoints: e.touchpoints.map((t) => (t.id === tid ? { ...t, ...patch } : t)) } : e)) }));
+
+  const openRecord = (r: RecordRef | null) => {
+    // Coming back to the canvas, keep the episode that was open.
+    if (r && patient) setOpenEoc((o) => ({ ...o, [patient.id]: r.eocId }));
+    setRecord(r);
+  };
+
+  /** The open record's page: kept once made, so its layout and edits stay. */
+  const recordDoc = (() => {
+    if (!patient || !record) return undefined;
+    const key = recordKey(patient.id, record);
+    if (docs[key]) return docs[key];
+    const eoc = patient.eocs.find((e) => e.id === record.eocId);
+    if (!eoc) return undefined;
+    if (record.kind === 'eoc') return eocDoc(patient, eoc);
+    const tp = eoc.touchpoints.find((t) => t.id === record.tpId);
+    return tp ? tpDoc(patient, eoc, tp) : undefined;
+  })();
+  useEffect(() => {
+    if (recordDoc && !docs[recordDoc.key]) setDocs((d) => ({ ...d, [recordDoc.key]: recordDoc }));
+  }, [recordDoc, docs]);
+
   const cardRefreshing = patient ? !!refreshing[patient.id] : false;
 
   return (
@@ -598,7 +633,27 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
               </div>
             </header>
 
-            <PatientCanvas patient={patient} selectedId={eocId} onSelect={(id) => setOpenEoc((o) => ({ ...o, [patient.id]: id }))} busy={cardRefreshing} />
+            {record && recordDoc ? (
+              <RecordView
+                patient={patient}
+                record={record}
+                doc={recordDoc}
+                now={now}
+                readOnly={!owned}
+                onDoc={(fn) => setDocs((d) => ({ ...d, [recordDoc.key]: fn(d[recordDoc.key] ?? recordDoc) }))}
+                onUpdateEoc={(eid, patch) => updateEoc(patient.id, eid, patch)}
+                onUpdateTp={(eid, tid, patch) => updateTp(patient.id, eid, tid, patch)}
+                onOpen={openRecord}
+              />
+            ) : (
+              <PatientCanvas
+                patient={patient}
+                selectedId={eocId}
+                onSelect={(id) => setOpenEoc((o) => ({ ...o, [patient.id]: id }))}
+                onOpen={(eid, tid) => openRecord(tid ? { kind: 'tp', eocId: eid, tpId: tid } : { kind: 'eoc', eocId: eid })}
+                busy={cardRefreshing}
+              />
+            )}
           </>
         )}
       </div>

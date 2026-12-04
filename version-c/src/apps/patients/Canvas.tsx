@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { needsYou, patientNeedsYou, SPECIALTY_LABEL, touchpointCount, type EOC, type Patient, type Person, type Specialty, type Touchpoint, type TouchpointKind } from './data';
 import {
   IconAlertCircle,
+  IconArrow,
   IconBone,
   IconCalendar,
   IconChat,
@@ -186,13 +187,14 @@ function PatientNode({ patient, y }: { patient: Patient; y: number }) {
   );
 }
 
-function EOCNode({ eoc, x, y, selected, onSelect }: { eoc: EOC; x: number; y: number; selected: boolean; onSelect: () => void }) {
+function EOCNode({ eoc, x, y, selected, onSelect, onOpen }: { eoc: EOC; x: number; y: number; selected: boolean; onSelect: () => void; onOpen: () => void }) {
   const waiting = needsYou(eoc);
   const scheduled = eoc.touchpoints.filter((t) => t.status === 'scheduled').length;
   const Icon = SPECIALTY_ICON[eoc.specialty];
   // Episodes that need nothing and are not open on the canvas step back.
   const dim = !selected && waiting === 0;
   return (
+    <>
     <button
       type="button"
       className={`pt-node pt-node--eoc pt-node--${eoc.specialty}${selected ? ' is-selected' : ''}${dim ? ' is-dim' : ''}`}
@@ -200,6 +202,7 @@ function EOCNode({ eoc, x, y, selected, onSelect }: { eoc: EOC; x: number; y: nu
       aria-pressed={selected}
       aria-label={`${eoc.title}, ${eoc.status === 'active' ? 'active' : 'closed'} episode of care${waiting ? `, ${waiting} needs you` : ''}. Show touchpoints`}
       onClick={onSelect}
+      onDoubleClick={onOpen}
     >
       <span className="pt-node__head">
         <span className="pt-node__icon" aria-hidden="true">
@@ -229,34 +232,48 @@ function EOCNode({ eoc, x, y, selected, onSelect }: { eoc: EOC; x: number; y: nu
         </span>
       </span>
     </button>
+    {/* Opens the episode's record page. Shows on hover, focus and when selected. */}
+    <button
+      type="button"
+      className={`pt-node-open${selected ? ' is-visible' : ''}`}
+      style={{ left: x + EOC_COL.w - 14, top: y - 12 }}
+      aria-label={`Open ${eoc.title}`}
+      title="Open"
+      onClick={onOpen}
+    >
+      <IconArrow dir="up" size={14} />
+    </button>
+    </>
   );
 }
 
-function TouchpointNode({ tp, x, y, index }: { tp: Touchpoint; x: number; y: number; index: number }) {
+function TouchpointNode({ tp, x, y, index, onOpen }: { tp: Touchpoint; x: number; y: number; index: number; onOpen: () => void }) {
   const Icon = KIND_ICON[tp.kind];
   const badge = { done: <Badge tone="green">Done</Badge>, scheduled: <Badge tone="blue">Scheduled</Badge>, review: <Badge tone="red">Review</Badge> }[tp.status];
   return (
-    <article
+    <button
+      type="button"
       className={`pt-node pt-node--tp pt-node--${tp.kind}${tp.status === 'review' ? ' is-review' : ''}`}
       style={{ left: x, top: y, width: TP_COL.w, height: TP_COL.h, animationDelay: `${index * 40}ms` }}
-      aria-label={`${KIND_LABEL[tp.kind]}: ${tp.title}`}
+      aria-label={`${KIND_LABEL[tp.kind]}: ${tp.title}. Open`}
+      onClick={onOpen}
     >
-      <div className="pt-node__head">
+      <span className="pt-node__head">
         <span className="pt-node__icon" aria-hidden="true">
           <Icon size={16} />
         </span>
-        <div className="pt-node__titles">
-          <h4 className="pt-node__title">{tp.title}</h4>
-          <p className="pt-node__sub">{KIND_LABEL[tp.kind]}</p>
-        </div>
+        <span className="pt-node__titles">
+          <span className="pt-node__title">{tp.title}</span>
+          <span className="pt-node__sub">{KIND_LABEL[tp.kind]}</span>
+        </span>
         {badge}
-      </div>
-      <p className="pt-node__desc">
+      </span>
+      <span className="pt-node__desc">
         <span className="pt-node__desc-text">
           <Highlighted text={tp.detail} />
         </span>
-      </p>
-      <footer className="pt-node__footer">
+      </span>
+      <span className="pt-node__footer">
         <span className="pt-node__stats">
           <b>{tp.when}</b>
         </span>
@@ -264,8 +281,8 @@ function TouchpointNode({ tp, x, y, index }: { tp: Touchpoint; x: number; y: num
           <Mini person={tp.by} />
           {tp.by.short}
         </span>
-      </footer>
-    </article>
+      </span>
+    </button>
   );
 }
 
@@ -285,6 +302,8 @@ interface CanvasProps {
   patient: Patient;
   selectedId: string | null;
   onSelect: (eocId: string) => void;
+  /** Open an episode, or one of its touchpoints, on its record page. */
+  onOpen: (eocId: string, tpId?: string) => void;
   busy?: boolean;
 }
 
@@ -293,7 +312,7 @@ interface CanvasProps {
  * selected episode linked to its touchpoints. Drag the empty space to pan;
  * scroll to pan, ⌘/Ctrl + scroll or the controls to zoom.
  */
-export function PatientCanvas({ patient, selectedId, onSelect, busy }: CanvasProps) {
+export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: CanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 988, h: 520 });
   const [view, setView] = useState<View>({ x: PAD, y: PAD, k: 1 });
@@ -359,7 +378,7 @@ export function PatientCanvas({ patient, selectedId, onSelect, busy }: CanvasPro
       aria-label={`${patient.name} canvas`}
       style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest('.pt-node, .pt-zoom')) return;
+        if ((e.target as HTMLElement).closest('.pt-node, .pt-node-open, .pt-zoom')) return;
         pan.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
         e.currentTarget.setPointerCapture?.(e.pointerId);
         e.currentTarget.classList.add('is-panning');
@@ -393,7 +412,7 @@ export function PatientCanvas({ patient, selectedId, onSelect, busy }: CanvasPro
         <PatientNode patient={patient} y={L.patientY} />
 
         {L.eocs.map(({ eoc, x, y }) => (
-          <EOCNode key={eoc.id} eoc={eoc} x={x} y={y} selected={eoc === selected} onSelect={() => onSelect(eoc.id)} />
+          <EOCNode key={eoc.id} eoc={eoc} x={x} y={y} selected={eoc === selected} onSelect={() => onSelect(eoc.id)} onOpen={() => onOpen(eoc.id)} />
         ))}
         {patient.eocs.length === 0 && (
           <div className="pt-node pt-node--placeholder" style={{ left: EOC_COL.x, top: L.eocY, width: EOC_COL.w, height: EOC_COL.h }}>
@@ -404,7 +423,7 @@ export function PatientCanvas({ patient, selectedId, onSelect, busy }: CanvasPro
 
         <div className="pt-tp-col" key={selected?.id ?? 'none'}>
           {L.touchpoints.map(({ tp, x, y }, i) => (
-            <TouchpointNode key={tp.id} tp={tp} x={x} y={y} index={i} />
+            <TouchpointNode key={tp.id} tp={tp} x={x} y={y} index={i} onOpen={() => onOpen(selected!.id, tp.id)} />
           ))}
         </div>
       </div>
