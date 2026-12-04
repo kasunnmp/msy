@@ -238,3 +238,31 @@ export const IconFit = (p: IconProps) => (
     <path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4" />
   </Icon>
 );
+
+export const IconWallet = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="5" width="14" height="11" rx="2" />
+    <path d="M3 8h14M13 12h1.5" />
+  </Icon>
+);
+
+export const IconShield = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10 2.8 4.5 5v4.6c0 3.4 2.3 6 5.5 7.6 3.2-1.6 5.5-4.2 5.5-7.6V5z" />
+    <path d="m7.6 10 1.7 1.7 3.2-3.4" />
+  </Icon>
+);
+
+export const IconNote = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 3.5h10a1 1 0 0 1 1 1V12l-4.5 4.5H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z" />
+    <path d="M11.5 16.5V12H16M7 7h6M7 9.5h4" />
+  </Icon>
+);
+
+export const IconUsers = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="7" r="2.6" />
+    <path d="M3 16c.5-2.6 2.4-4 5-4s4.5 1.4 5 4M13 4.6a2.6 2.6 0 0 1 0 5M14.5 12.2c1.4.5 2.3 1.7 2.5 3.8" />
+  </Icon>
+);

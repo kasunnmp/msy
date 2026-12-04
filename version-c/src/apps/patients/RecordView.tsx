@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Highlighted, KIND_LABEL } from './Canvas';
-import { needsYou, type EOC, type Patient, type Touchpoint } from './data';
+import { money, needsYou, SPECIALTY_LABEL, type EOC, type Patient, type Touchpoint } from './data';
 import { IconArrow, IconClose, IconGrid, IconPencil, IconPlus } from './icons';
 import { MenuButton } from './Menu';
-import { eocSubtitle, newId, today, touchpointValues, updatedLabel, type ListItem, type RecordDoc, type RecordRef, type Section, type Tone } from './records';
+import { eocSubtitle, newId, today, totals, touchpointValues, updatedLabel, type ListItem, type RecordDoc, type RecordRef, type Section, type Tone } from './records';
 
 interface Props {
   patient: Patient;
@@ -14,6 +14,8 @@ interface Props {
   onDoc: (fn: (d: RecordDoc) => RecordDoc) => void;
   onUpdateEoc: (eocId: string, patch: Partial<EOC>) => void;
   onUpdateTp: (eocId: string, tpId: string, patch: Partial<Touchpoint>) => void;
+  /** The patient's own details, from their record page. */
+  onUpdatePatient: (patch: Partial<Patient>) => void;
   /** Open another record, or null for the patient canvas. */
   onOpen: (r: RecordRef | null) => void;
 }
@@ -59,17 +61,22 @@ interface CardProps {
     onDragEnd: () => void;
   };
   dropHint: 'before' | 'after' | null;
+  /** Just opened from the canvas: draw the eye to it. */
+  flash?: boolean;
   onDragOver: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent) => void;
   children: ReactNode;
 }
 
-function SectionCard({ section, now, readOnly, action, editing, onEdit, onClose, dragProps, dropHint, onDragOver, onDrop, children }: CardProps) {
+function SectionCard({ section, now, readOnly, action, editing, onEdit, onClose, dragProps, dropHint, flash, onDragOver, onDrop, children }: CardProps) {
   const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (flash) ref.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [flash]);
   return (
     <section
       ref={ref}
-      className={`pt-sec${dropHint ? ` is-drop-${dropHint}` : ''}${editing ? ' is-editing' : ''}`}
+      className={`pt-sec${dropHint ? ` is-drop-${dropHint}` : ''}${editing ? ' is-editing' : ''}${flash ? ' is-flash' : ''}`}
       aria-label={section.title}
       data-section={section.id}
       onDragOver={onDragOver}
@@ -161,15 +168,28 @@ function AddItemForm({ onAdd, onCancel, sectionTitle }: { onAdd: (title: string,
 
 /* ---------------- the page ---------------- */
 
-export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdateEoc, onUpdateTp, onOpen }: Props) {
-  const eoc = patient.eocs.find((e) => e.id === record.eocId)!;
+export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdateEoc, onUpdateTp, onUpdatePatient, onOpen }: Props) {
+  const isPatient = record.kind === 'patient';
+  // The patient's own page has no episode; its sections never ask for one.
+  const eoc = (record.kind === 'patient' ? undefined : patient.eocs.find((e) => e.id === record.eocId)) as EOC;
   const tp = record.kind === 'tp' ? eoc.touchpoints.find((t) => t.id === record.tpId) ?? null : null;
   const [editing, setEditing] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [hint, setHint] = useState<{ id: string; pos: 'before' | 'after' } | { col: number } | null>(null);
+  const focus = record.kind === 'patient' ? record.focus : undefined;
+  const [flash, setFlash] = useState<string | null>(null);
 
   // Another record: nothing is being edited there.
   useEffect(() => setEditing(null), [doc.key]);
+
+  // Opened at a section: show it, and draw the eye to it for a moment.
+  useEffect(() => {
+    if (!focus) return;
+    if (!doc.columns.flat().includes(focus) && doc.sections[focus]) onDoc((d) => ({ ...d, columns: d.columns.map((c, i) => (i === 0 ? [focus, ...c] : c)) }));
+    setFlash(focus);
+    const t = window.setTimeout(() => setFlash(null), 1600);
+    return () => window.clearTimeout(t);
+  }, [focus, doc.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visible = new Set(doc.columns.flat());
   const hidden = Object.values(doc.sections).filter((s) => !visible.has(s.id));
@@ -466,6 +486,174 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
         );
       }
 
+      case 'contact': {
+        const pr = patient.profile;
+        if (isEditing)
+          return (
+            <form
+              className="pt-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const v = (k: string) => String(f.get(k) ?? '').trim();
+                onUpdatePatient({ profile: { ...pr, phone: v('phone'), email: v('email'), address: v('address'), language: v('language'), gp: v('gp') } });
+                onDoc((d) => touch(d, s.id, ['Edited contact details', patient.name]));
+                stop();
+              }}
+            >
+              <Field label="Phone">
+                <input name="phone" className="pt-input" defaultValue={pr.phone} autoFocus />
+              </Field>
+              <Field label="Email">
+                <input name="email" className="pt-input" defaultValue={pr.email} />
+              </Field>
+              <Field label="Address">
+                <input name="address" className="pt-input" defaultValue={pr.address} />
+              </Field>
+              <Field label="Language">
+                <input name="language" className="pt-input" defaultValue={pr.language} />
+              </Field>
+              <Field label="GP">
+                <input name="gp" className="pt-input" defaultValue={pr.gp} />
+              </Field>
+              <FormButtons onCancel={stop} />
+            </form>
+          );
+        return (
+          <>
+            <p className="pt-sec__name">{patient.name}</p>
+            <p className="pt-sec__meta">
+              {patient.age ? `${patient.age} years · ${patient.sex}` : 'Age not added'}
+              {pr.dob && ` · Born ${pr.dob}`}
+            </p>
+            <dl className="pt-kv">
+              <dt>MRN</dt>
+              <dd>{patient.mrn}</dd>
+              <dt>Phone</dt>
+              <dd>{pr.phone || '—'}</dd>
+              <dt>Email</dt>
+              <dd>{pr.email || '—'}</dd>
+              <dt>Address</dt>
+              <dd>{pr.address || '—'}</dd>
+              <dt>Language</dt>
+              <dd>{pr.language || '—'}</dd>
+              <dt>GP</dt>
+              <dd>{pr.gp || '—'}</dd>
+              <dt>Allergies</dt>
+              <dd>{patient.allergies.length ? patient.allergies.map((a) => <Pill key={a} tone="red">{a}</Pill>) : 'None known'}</dd>
+            </dl>
+          </>
+        );
+      }
+
+      case 'billing': {
+        const { billed, outstanding } = totals(s.items);
+        const activeEocs = patient.eocs.filter((e) => e.status === 'active').length;
+        const open = patient.eocs.reduce((n, e) => n + e.touchpoints.filter((t) => t.status !== 'done').length, 0);
+        const covers = (doc.sections.covers?.items ?? []).filter((c) => c.tag === 'Active').length;
+        return (
+          <>
+            <div className="pt-stats">
+              <div className="pt-stat">
+                <b>{activeEocs}</b>
+                <span>Active episodes</span>
+              </div>
+              <div className="pt-stat">
+                <b>{open}</b>
+                <span>Open touchpoints</span>
+              </div>
+              <div className="pt-stat">
+                <b>{covers}</b>
+                <span>Active covers</span>
+              </div>
+            </div>
+            <div className="pt-stats pt-stats--two">
+              <div className="pt-stat">
+                <b className="pt-stat__value">{money(billed)}</b>
+                <span>Total billed</span>
+              </div>
+              <div className={`pt-stat${outstanding ? ' is-alert' : ''}`}>
+                <b className="pt-stat__value">{money(outstanding)}</b>
+                <span>Outstanding</span>
+              </div>
+            </div>
+            <p className="pt-box">
+              Summary: <Highlighted text={patient.summary} />
+            </p>
+            {isEditing ? (
+              <form
+                className="pt-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const v = String(new FormData(e.currentTarget).get('sticky')).trim();
+                  onDoc((d) => touch({ ...d, sticky: v }, s.id, ['Edited sticky note', v || 'Removed']));
+                  stop();
+                }}
+              >
+                <Field label="Sticky note">
+                  <input name="sticky" className="pt-input" defaultValue={doc.sticky} autoFocus />
+                </Field>
+                <FormButtons onCancel={stop} />
+              </form>
+            ) : (
+              doc.sticky && <p className="pt-sticky">Sticky: {doc.sticky}</p>
+            )}
+            <p className="pt-sec__sub">Invoices</p>
+            <ul className="pt-rows">
+              {s.items.map((it) => (
+                <li key={it.id} className="pt-row pt-row--item">
+                  <span className="pt-row__main">
+                    <span className="pt-row__title">
+                      {it.title}
+                      {it.tag && <Pill tone={it.tone}>{it.tag}</Pill>}
+                    </span>
+                    <span className="pt-row__mono">{it.date}</span>
+                  </span>
+                  <span className="pt-row__amount">{it.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        );
+      }
+
+      case 'eocs':
+        return (
+          <>
+            <p className="pt-sec__hint">Click an episode or touchpoint to open it.</p>
+            {patient.eocs.length === 0 && <p className="pt-sec__hint">No episodes of care yet.</p>}
+            {patient.eocs.map((e) => (
+              <div key={e.id} className="pt-eoc-group">
+                <button type="button" className="pt-row pt-row--link pt-row--eoc" aria-label={`Open ${e.title}`} onClick={() => onOpen({ kind: 'eoc', eocId: e.id })}>
+                  <span className="pt-row__main">
+                    <span className="pt-row__title">{e.title}</span>
+                    <span className="pt-row__mono">
+                      {SPECIALTY_LABEL[e.specialty]} · since {e.since}
+                    </span>
+                  </span>
+                  {e.status === 'active' ? <Pill tone="blue">Active</Pill> : <Pill tone="green">Closed</Pill>}
+                  <OpenArrow />
+                </button>
+                <ul className="pt-rows pt-rows--rail">
+                  {e.touchpoints.map((t) => (
+                    <li key={t.id}>
+                      <button type="button" className="pt-row pt-row--link" aria-label={`Open ${t.title}`} onClick={() => onOpen({ kind: 'tp', eocId: e.id, tpId: t.id })}>
+                        <span className="pt-row__main">
+                          <span className="pt-row__title">{t.title}</span>
+                          <span className="pt-row__mono">
+                            {t.when} · {KIND_LABEL[t.kind]}
+                          </span>
+                        </span>
+                        <Pill tone={TP_STATUS[t.status][0]}>{TP_STATUS[t.status][1]}</Pill>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </>
+        );
+
       case 'log':
         return (
           <ul className="pt-log">
@@ -516,9 +704,14 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
                       {it.tag && <Pill tone={it.tone}>{it.tag}</Pill>}
                     </span>
                     {it.detail && <span className="pt-row__detail">{it.detail}</span>}
-                    <span className="pt-row__mono">{it.date}</span>
+                    {it.date && <span className="pt-row__mono">{it.date}</span>}
                   </span>
-                  {!readOnly && (
+                  {it.open && (
+                    <button type="button" className="pt-row__open" aria-label={`Open ${it.title}`} onClick={() => onOpen(it.open!)}>
+                      <IconArrow dir="up" size={14} />
+                    </button>
+                  )}
+                  {!readOnly && !it.open && (
                     <button type="button" className="pt-row__delete" aria-label={`Delete ${it.title}`} onClick={() => setItems(s.id, (items) => items.filter((x) => x.id !== it.id), [`Deleted from ${s.title.toLowerCase()}`, it.title])}>
                       <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
                         <path d="M4 6h12M8 6V4.5h4V6M6 6l.7 10h6.6L14 6M8.5 9v4.5M11.5 9v4.5" />
@@ -534,11 +727,18 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
     }
   };
 
+  /** Lists made from episodes (results, comms) change on the episodes themselves. */
+  const derived = (s: Section) => s.items.some((i) => i.open);
   const actionFor = (s: Section): 'edit' | 'add' | undefined =>
-    s.kind === 'details' || s.kind === 'summary' || (s.kind === 'findings' && tp) ? 'edit' : s.kind === 'list' || s.kind === 'checklist' ? 'add' : undefined;
+    s.kind === 'details' || s.kind === 'summary' || s.kind === 'contact' || s.kind === 'billing' || (s.kind === 'findings' && tp)
+      ? 'edit'
+      : (s.kind === 'list' && !derived(s)) || s.kind === 'checklist'
+        ? 'add'
+        : undefined;
 
-  const title = tp ? tp.title : eoc.title;
-  const status = tp ? TP_STATUS[tp.status] : eoc.status === 'active' ? (['blue', 'Active'] as [Tone, string]) : (['green', 'Closed'] as [Tone, string]);
+  const title = isPatient ? patient.name : tp ? tp.title : eoc.title;
+  const statusLabel = { admitted: ['blue', 'Admitted'], outpatient: ['grey', 'Outpatient'], discharged: ['green', 'Discharged'] }[patient.status] as [Tone, string];
+  const status = isPatient ? statusLabel : tp ? TP_STATUS[tp.status] : eoc.status === 'active' ? (['blue', 'Active'] as [Tone, string]) : (['green', 'Closed'] as [Tone, string]);
 
   return (
     <div className="pt-record">
@@ -548,10 +748,14 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
             <span className="pt-crumb__back" aria-hidden="true">
               <IconArrow dir="up" size={14} />
             </span>
-            {patient.name}
+            {isPatient ? 'Canvas' : patient.name}
           </button>
           <span aria-hidden="true">/</span>
-          {tp ? (
+          {isPatient ? (
+            <span className="pt-crumb is-current" aria-current="page">
+              {patient.name}
+            </span>
+          ) : tp ? (
             <>
               <button type="button" className="pt-crumb" onClick={() => onOpen({ kind: 'eoc', eocId: eoc.id })}>
                 {eoc.title}
@@ -567,7 +771,7 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
             </span>
           )}
         </nav>
-        <span className="pt-record__kind">{tp ? KIND_LABEL[tp.kind] : 'Episode of care'}</span>
+        <span className="pt-record__kind">{isPatient ? 'Patient record' : tp ? KIND_LABEL[tp.kind] : 'Episode of care'}</span>
         <Pill tone={status[0]}>{status[1]}</Pill>
         {readOnly && <span className="pt-chip">View only</span>}
         <button type="button" className="pt-button pt-button--small pt-record__done" onClick={() => onOpen(null)}>
@@ -640,6 +844,7 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
                       },
                     }}
                     dropHint={drag && drag !== id ? h : null}
+                    flash={flash === id}
                     onDragOver={(e) => {
                       if (!drag) return;
                       e.preventDefault();

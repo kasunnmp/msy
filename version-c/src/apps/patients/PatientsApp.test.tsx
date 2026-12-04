@@ -15,7 +15,7 @@ const eoc = (name: RegExp) => screen.getByRole('button', { name });
 const nav = () => screen.getByRole('navigation', { name: 'Patient cards' });
 
 describe('Patients app', () => {
-  it('opens on a canvas: the patient card, linked to each episode of care', () => {
+  it('opens on a canvas: the patient card, the person summary, then each episode of care', () => {
     setup();
     const canvas = screen.getByRole('region', { name: 'Amara Perera canvas' });
     const card = within(canvas).getByRole('article', { name: 'Amara Perera, patient' });
@@ -26,13 +26,67 @@ describe('Patients app', () => {
     expect(within(card).getByText('Troponin rising').tagName).toBe('MARK');
     expect(within(card).getByText('2 need you')).toBeInTheDocument();
     expect(within(canvas).getAllByRole('button', { name: /Show touchpoints$/ })).toHaveLength(4);
-    // One link from the patient to each episode, one from the open episode to each touchpoint.
-    expect(canvas.querySelectorAll('.pt-link')).toHaveLength(4 + 3);
+    // Patient → summary, then summary → each episode. No touchpoints until an episode is chosen.
+    expect(canvas.querySelectorAll('.pt-link')).toHaveLength(1 + 4);
+    expect(screen.queryAllByRole('button', { name: /^(Lab result|Imaging|Procedure|Appointment|Medication|Message|Phone call):.*\. Open$/ })).toHaveLength(0);
   });
 
-  it('opens the first episode that needs someone, with its touchpoints', async () => {
+  it('the person summary shows contact, billing, covers, notes, scripts and contacts', () => {
+    setup();
+    const summary = within(screen.getByRole('region', { name: 'Person summary' }));
+    expect(summary.getByText('Born 12 Mar 1972')).toBeInTheDocument();
+    expect(summary.getByRole('button', { name: 'Contact: 0412 555 019 · amara.perera@example.com. Open' })).toBeInTheDocument();
+    expect(summary.getByRole('button', { name: 'Billing: $2,380 billed · $1,660 outstanding. Open' })).toHaveClass('is-alert');
+    expect(summary.getByRole('button', { name: 'Covers: Medicare · Harbour Health Gold. Open' })).toBeInTheDocument();
+    expect(summary.getByRole('button', { name: /^Notes: 3 notes · Prefers her daughter/ })).toBeInTheDocument();
+    expect(summary.getByRole('button', { name: /^Scripts & results: \d+ active scripts · 4 results\. Open$/ })).toBeInTheDocument();
+    expect(summary.getByRole('button', { name: 'Contacts & addresses: Nisha Perera, daughter. Open' })).toBeInTheDocument();
+  });
+
+  it('a summary line opens the patient record at that section', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /^Billing: / }));
+    const board = screen.getByRole('region', { name: 'Amara Perera sections' });
+    const names = within(board).getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(names).toEqual(['Name & contact', 'Addresses', 'Additional contacts', 'Covers', 'Summary & billing', 'Episodes of care', 'Activity log', 'Notes', 'Scripts', 'Results', 'Comms']);
+    const billing = within(board).getByRole('region', { name: 'Summary & billing' });
+    expect(billing).toHaveClass('is-flash');
+    expect(within(billing).getByText('$1,660')).toBeInTheDocument();
+    expect(within(billing).getByText('Echocardiogram')).toBeInTheDocument();
+    expect(within(within(board).getByRole('region', { name: 'Covers' })).getByText('No. 2948 61027 1')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Patient cards' })).not.toBeInTheDocument();
+
+    // Episodes and touchpoints open from here too.
+    await user.click(within(within(board).getByRole('region', { name: 'Episodes of care' })).getByRole('button', { name: 'Open HbA1c' }));
+    expect(screen.getByRole('region', { name: 'HbA1c sections' })).toBeInTheDocument();
+  });
+
+  it('contact details and notes edited on the record show on the canvas', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Full record' }));
+    await user.click(screen.getByRole('button', { name: 'Edit Name & contact' }));
+    const phone = screen.getByRole('textbox', { name: 'Phone' });
+    await user.clear(phone);
+    await user.type(phone, '0499 000 111');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(within(screen.getByRole('region', { name: 'Name & contact' })).getByText('0499 000 111')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add to Notes' }));
+    await user.type(screen.getByRole('textbox', { name: 'New notes title' }), 'Daughter visiting at 3pm');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(within(screen.getByRole('region', { name: 'Activity log' })).getByText('Edited contact details')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to patients' }));
+    const summary = within(screen.getByRole('region', { name: 'Person summary' }));
+    expect(summary.getByRole('button', { name: /^Contact: 0499 000 111/ })).toBeInTheDocument();
+    expect(summary.getByRole('button', { name: /^Notes: 4 notes · Daughter visiting at 3pm/ })).toBeInTheDocument();
+  });
+
+  it('starts with the person; an episode shows its touchpoints, and clicking it again hides them', async () => {
     const { user } = setup();
     const chest = eoc(/^Chest pain admission/);
+    expect(chest).toHaveAttribute('aria-pressed', 'false');
+    await user.click(chest);
     expect(chest).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^(Lab result|Imaging|Procedure|Appointment|Medication|Message|Phone call):.*\. Open$/ })).toHaveLength(3);
@@ -43,15 +97,20 @@ describe('Patients app', () => {
     expect(screen.queryByRole('button', { name: 'Lab result: Troponin (repeat). Open' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lab result: HbA1c. Open' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Medication: Metformin increased. Open' })).toBeInTheDocument();
+
+    await user.click(eoc(/^Type 2 diabetes/));
+    expect(eoc(/^Type 2 diabetes/)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Lab result: HbA1c. Open' })).not.toBeInTheDocument();
   });
 
-  it('episodes and touchpoints show status, and quiet episodes step back', () => {
-    setup();
+  it('episodes and touchpoints show status, and quiet episodes step back', async () => {
+    const { user } = setup();
     expect(within(eoc(/^Knee replacement/)).getByText('Closed')).toBeInTheDocument();
     expect(within(eoc(/^Knee replacement/)).getByText('All 2 done')).toBeInTheDocument();
     expect(eoc(/^Knee replacement/)).toHaveClass('is-dim');
     expect(eoc(/^Hypertension/)).toHaveClass('is-dim');
     expect(eoc(/^Type 2 diabetes/)).not.toHaveClass('is-dim'); // needs you
+    await user.click(eoc(/^Chest pain admission/));
     const troponin = screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' });
     expect(within(troponin).getByText('Review')).toBeInTheDocument();
     expect(within(troponin).getByText('38 ng/L').tagName).toBe('MARK');
@@ -76,7 +135,7 @@ describe('Patients app', () => {
     const { user } = setup();
     await user.click(within(nav()).getByRole('button', { name: /^Ravi Jayasuriya/ }));
     expect(screen.getByRole('region', { name: 'Ravi Jayasuriya canvas' })).toBeInTheDocument();
-    expect(eoc(/^COPD exacerbation/)).toHaveAttribute('aria-pressed', 'true');
+    await user.click(eoc(/^COPD exacerbation/));
     expect(screen.getByRole('button', { name: 'Lab result: Blood gas. Open' })).toBeInTheDocument();
   });
 
@@ -186,6 +245,7 @@ describe('Patients app', () => {
 
   it('a touchpoint opens its record page: section cards on a canvas', async () => {
     const { user } = setup();
+    await user.click(eoc(/^Chest pain admission/));
     await user.click(screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' }));
     const board = screen.getByRole('region', { name: 'Troponin (repeat) sections' });
     const names = within(board).getAllByRole('region').map((r) => r.getAttribute('aria-label'));
@@ -221,6 +281,7 @@ describe('Patients app', () => {
 
   it('Edit changes the record, on its page and on the canvas, and logs it', async () => {
     const { user } = setup();
+    await user.click(eoc(/^Chest pain admission/));
     await user.click(screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' }));
     await user.click(screen.getByRole('button', { name: 'Edit Touchpoint' }));
     const title = screen.getByRole('textbox', { name: 'Title' });

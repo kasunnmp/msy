@@ -3,7 +3,7 @@
  * Its content is split into section cards, laid out in columns on a canvas.
  * All content is fictional demo data.
  */
-import { SPECIALTY_LABEL, type EOC, type Patient, type Specialty, type Touchpoint } from './data';
+import { money, SPECIALTY_LABEL, type EOC, type Patient, type Specialty, type Touchpoint } from './data';
 
 export type Tone = 'blue' | 'green' | 'red' | 'grey' | 'amber';
 
@@ -16,6 +16,10 @@ export interface ListItem {
   tone?: Tone;
   /** Checklist items only. */
   done?: boolean;
+  /** Invoices only, in dollars. */
+  amount?: number;
+  /** Rows that open a record. */
+  open?: RecordRef;
 }
 
 export type SectionKind =
@@ -33,7 +37,13 @@ export type SectionKind =
   /** Items you can add to and delete from. */
   | 'list'
   | 'checklist'
-  | 'log';
+  | 'log'
+  /** The patient's own details: name, contact and GP. */
+  | 'contact'
+  /** Counts, money and invoices. */
+  | 'billing'
+  /** Every episode of care, each with its touchpoints. */
+  | 'eocs';
 
 export interface Section {
   id: string;
@@ -53,9 +63,14 @@ export interface RecordDoc {
   sticky: string;
 }
 
-export type RecordRef = { kind: 'eoc'; eocId: string } | { kind: 'tp'; eocId: string; tpId: string };
+export type RecordRef =
+  /** The person: contact, covers, billing, notes and every episode. `focus` is the section to show first. */
+  | { kind: 'patient'; focus?: string }
+  | { kind: 'eoc'; eocId: string }
+  | { kind: 'tp'; eocId: string; tpId: string };
 
-export const recordKey = (patientId: string, r: RecordRef) => (r.kind === 'eoc' ? `${patientId}/${r.eocId}` : `${patientId}/${r.eocId}/${r.tpId}`);
+export const recordKey = (patientId: string, r: RecordRef) =>
+  r.kind === 'patient' ? `${patientId}/profile` : r.kind === 'eoc' ? `${patientId}/${r.eocId}` : `${patientId}/${r.eocId}/${r.tpId}`;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -213,6 +228,54 @@ export function tpDoc(patient: Patient, eoc: EOC, tp: Touchpoint, now = Date.now
     initial: columns.map((c) => [...c]),
     sticky: patient.allergies.length ? `${patient.allergies.join(', ')} allergy` : '',
   };
+}
+
+/* ---------------- the patient's own record ---------------- */
+
+const plain = (s: string) => s.replace(/==/g, '');
+const TP_TONE: Record<Touchpoint['status'], [string, Tone]> = { done: ['Done', 'green'], scheduled: ['Scheduled', 'blue'], review: ['Review', 'red'] };
+const INVOICE_TONE = { paid: ['Paid', 'green'], due: ['Due', 'amber'], overdue: ['Overdue', 'red'] } as const;
+
+/** The patient's record page: everything about the person, beyond any one episode. */
+export function patientDoc(patient: Patient, now = Date.now()): RecordDoc {
+  const p = patient.profile;
+  const touchpoints = patient.eocs.flatMap((e) => e.touchpoints.map((t) => ({ e, t })));
+  const pick = (kinds: Touchpoint['kind'][]) =>
+    touchpoints
+      .filter(({ t }) => kinds.includes(t.kind))
+      .map(({ e, t }) => ({ ...item(t.title, plain(t.detail), t.when, ...TP_TONE[t.status]), open: { kind: 'tp', eocId: e.id, tpId: t.id } as RecordRef }));
+  const active = patient.eocs.filter((e) => e.status === 'active');
+  const scripts = [
+    ...active.flatMap((e) => MEDS[e.specialty].filter((m) => m.tag !== 'Stopped').map((m) => item(m.title, m.detail, m.date, 'Active', 'green'))),
+    ...patient.eocs.filter((e) => e.status === 'closed').flatMap((e) => MEDS[e.specialty].map((m) => item(m.title, m.detail, m.date, 'Ended', 'grey'))),
+  ];
+  const sections = [
+    section('contact', 'Name & contact', 'contact', [], 30 * DAY, now),
+    section('addresses', 'Addresses', 'list', [item('Home', p.address, '', 'Primary', 'blue'), ...(p.postal ? [item('Postal', p.postal, '', 'Postal', 'grey')] : [])].filter((a) => a.detail), 30 * DAY, now),
+    section('contacts', 'Additional contacts', 'list', p.contacts.map((c) => item(c.name, `${c.relation} · ${c.phone}`, c.relation, c.kin ? 'Next of kin' : undefined, 'blue')), 14 * DAY, now),
+    section('covers', 'Covers', 'list', p.covers.map((c) => item(c.name, `No. ${c.number}`, `Expires ${c.expires}`, c.active ? 'Active' : 'Expired', c.active ? 'green' : 'grey')), 60 * DAY, now),
+    section('billing', 'Summary & billing', 'billing', p.invoices.map((i) => ({ ...item(i.title, money(i.amount), i.date, ...INVOICE_TONE[i.status]), amount: i.amount })), DAY, now),
+    section('eocs', 'Episodes of care', 'eocs', [], 5 * MIN, now),
+    section('log', 'Activity log', 'log', touchpoints.slice(0, 6).map(({ e, t }) => item(`Recorded ${t.title}`, `${e.title} · by ${t.by.short}`, t.when)), 0, now),
+    section('notes', 'Notes', 'list', p.notes.map((n) => item(n.title, `${n.detail} · ${n.by.short}`, n.date, 'Note', 'blue')), DAY, now),
+    section('scripts', 'Scripts', 'list', scripts, 7 * DAY, now),
+    section('results', 'Results', 'list', pick(['lab', 'imaging']), 3 * HOUR, now),
+    section('comms', 'Comms', 'list', [...pick(['call', 'message']), ...(p.phone ? [item('Appointment reminders', `SMS to ${p.phone}`, 'On', 'SMS', 'grey')] : [])], 2 * DAY, now),
+  ];
+  const columns = [['contact', 'addresses', 'contacts', 'covers'], ['billing', 'eocs', 'log'], ['notes', 'scripts', 'results', 'comms']];
+  return {
+    key: `${patient.id}/profile`,
+    sections: Object.fromEntries(sections.map((s) => [s.id, s])),
+    columns,
+    initial: columns.map((c) => [...c]),
+    sticky: patient.allergies.length ? `${patient.allergies.join(', ')} allergy` : '',
+  };
+}
+
+/** Billed and outstanding, from a billing section's invoices. */
+export function totals(items: ListItem[]) {
+  const sum = (xs: ListItem[]) => xs.reduce((n, i) => n + (i.amount ?? 0), 0);
+  return { billed: sum(items), outstanding: sum(items.filter((i) => i.tag !== 'Paid')) };
 }
 
 export const eocSubtitle = (e: EOC) => `${SPECIALTY_LABEL[e.specialty]} · ${e.lead.name}`;

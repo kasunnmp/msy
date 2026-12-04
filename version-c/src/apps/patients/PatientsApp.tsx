@@ -2,8 +2,8 @@ import './patients.css';
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useNow } from '../../components/useNow';
 import { PatientCanvas } from './Canvas';
-import { isMine, needsYou, refreshedLabel, seedPatients, SPECIALTY_LABEL, type EOC, type Patient, type Tag, type Touchpoint } from './data';
-import { eocDoc, recordKey, tpDoc, type RecordDoc, type RecordRef } from './records';
+import { isMine, refreshedLabel, seedPatients, SPECIALTY_LABEL, type EOC, type Patient, type Tag, type Touchpoint, emptyProfile } from './data';
+import { eocDoc, patientDoc, recordKey, tpDoc, type RecordDoc, type RecordRef } from './records';
 import { RecordView } from './RecordView';
 import {
   IconCaret,
@@ -329,7 +329,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const now = useNow(15_000).getTime();
   const [patients, setPatients] = useState<Patient[]>(seedPatients);
   const [selectedId, setSelectedId] = useState<string | null>('amara');
-  /** The episode open on each patient's canvas. */
+  /** The episode showing its touchpoints on each patient's canvas ('' or unset: none, the person comes first). */
   const [openEoc, setOpenEoc] = useState<Record<string, string>>({});
   /** An episode or touchpoint open on its record page (null: the patient canvas). */
   const [record, setRecord] = useState<RecordRef | null>(null);
@@ -444,6 +444,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
       owner: 'me',
       careTeam: [],
       eocs: [],
+      profile: emptyProfile(),
       createdAt: Date.now(),
     };
     setPatients((list) => [...list, card]);
@@ -488,8 +489,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     onSelect: () => patient && runExport(f, patient.name),
   }));
 
-  /** The open episode: the one chosen, or else the first that needs someone, or else the first. */
-  const eocId = patient ? (openEoc[patient.id] ?? (patient.eocs.find((e) => needsYou(e) > 0) ?? patient.eocs[0])?.id ?? null) : null;
+  /** The episode showing its touchpoints. None at first: the canvas starts with the person. */
+  const eocId = patient ? openEoc[patient.id] || null : null;
   /* ---------- record pages ---------- */
 
   const updateEoc = (pid: string, eid: string, patch: Partial<EOC>) => update(pid, (p) => ({ eocs: p.eocs.map((e) => (e.id === eid ? { ...e, ...patch } : e)) }));
@@ -498,7 +499,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
 
   const openRecord = (r: RecordRef | null) => {
     // Coming back to the canvas, keep the episode that was open.
-    if (r && patient) setOpenEoc((o) => ({ ...o, [patient.id]: r.eocId }));
+    if (r && patient && r.kind !== 'patient') setOpenEoc((o) => ({ ...o, [patient.id]: r.eocId }));
     setRecord(r);
   };
 
@@ -507,6 +508,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     if (!patient || !record) return undefined;
     const key = recordKey(patient.id, record);
     if (docs[key]) return docs[key];
+    if (record.kind === 'patient') return patientDoc(patient);
     const eoc = patient.eocs.find((e) => e.id === record.eocId);
     if (!eoc) return undefined;
     if (record.kind === 'eoc') return eocDoc(patient, eoc);
@@ -660,14 +662,17 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                 onDoc={(fn) => setDocs((d) => ({ ...d, [recordDoc.key]: fn(d[recordDoc.key] ?? recordDoc) }))}
                 onUpdateEoc={(eid, patch) => updateEoc(patient.id, eid, patch)}
                 onUpdateTp={(eid, tid, patch) => updateTp(patient.id, eid, tid, patch)}
+                onUpdatePatient={(patch) => update(patient.id, () => patch)}
                 onOpen={openRecord}
               />
             ) : (
               <PatientCanvas
                 patient={patient}
+                profile={docs[recordKey(patient.id, { kind: 'patient' })] ?? patientDoc(patient)}
                 selectedId={eocId}
-                onSelect={(id) => setOpenEoc((o) => ({ ...o, [patient.id]: id }))}
+                onSelect={(id) => setOpenEoc((o) => ({ ...o, [patient.id]: id ?? '' }))}
                 onOpen={(eid, tid) => openRecord(tid ? { kind: 'tp', eocId: eid, tpId: tid } : { kind: 'eoc', eocId: eid })}
+                onOpenProfile={(focus) => openRecord({ kind: 'patient', focus })}
                 busy={cardRefreshing}
               />
             )}

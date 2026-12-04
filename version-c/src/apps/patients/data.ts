@@ -85,8 +85,58 @@ export interface Patient {
   owner: 'me' | Person;
   careTeam: Person[];
   eocs: EOC[];
+  /** Contact, cover, billing and notes: the person beyond their episodes. */
+  profile: Profile;
   createdAt: number;
 }
+
+export interface Contact {
+  name: string;
+  relation: string;
+  phone: string;
+  /** Next of kin. */
+  kin?: boolean;
+}
+
+export interface Cover {
+  name: string;
+  number: string;
+  expires: string;
+  active: boolean;
+}
+
+export interface Invoice {
+  title: string;
+  amount: number;
+  date: string;
+  status: 'paid' | 'due' | 'overdue';
+}
+
+export interface Note {
+  title: string;
+  detail: string;
+  date: string;
+  by: Person;
+}
+
+export interface Profile {
+  dob: string;
+  phone: string;
+  email: string;
+  address: string;
+  /** A postal address, when it differs. */
+  postal?: string;
+  language: string;
+  gp: string;
+  contacts: Contact[];
+  covers: Cover[];
+  invoices: Invoice[];
+  notes: Note[];
+}
+
+export const emptyProfile = (): Profile => ({ dob: '', phone: '', email: '', address: '', language: 'English', gp: '', contacts: [], covers: [], invoices: [], notes: [] });
+
+export const money = (n: number) => `$${n.toLocaleString('en-AU')}`;
 
 export const SPECIALTY_LABEL: Record<Specialty, string> = {
   cardiology: 'Cardiology',
@@ -206,8 +256,87 @@ const hipRehab = (): EOC => ({
 
 /* ---------------- patients ---------------- */
 
-function patient(p: Omit<Patient, 'pinned' | 'owner' | 'createdAt' | 'careTeam'> & Partial<Patient>, i: number): Patient {
-  return { pinned: false, owner: 'me', careTeam: [nadia, kofi, lena], createdAt: i, ...p };
+/* ---------------- profiles ---------------- */
+
+const medicare = (number: string, expires: string): Cover => ({ name: 'Medicare', number, expires, active: true });
+
+const PROFILES: Record<string, Profile> = {
+  amara: {
+    dob: '12 Mar 1972',
+    phone: '0412 555 019',
+    email: 'amara.perera@example.com',
+    address: '14 Banksia Street, Glebe NSW 2037',
+    postal: 'PO Box 418, Glebe NSW 2037',
+    language: 'English, Sinhala',
+    gp: 'Dr Helen Marsh, Glebe Family Practice',
+    contacts: [
+      { name: 'Nisha Perera', relation: 'Daughter', phone: '0413 222 870', kin: true },
+      { name: 'Rohan Perera', relation: 'Husband', phone: '0400 118 342' },
+    ],
+    covers: [medicare('2948 61027 1', '06/2029'), { name: 'Harbour Health Gold', number: 'HH 77 410 932', expires: '12/2027', active: true }],
+    invoices: [
+      { title: 'Ward admission, 1 Dec', amount: 1240, date: '2 Dec', status: 'due' },
+      { title: 'Echocardiogram', amount: 420, date: '3 Dec', status: 'due' },
+      { title: 'Diabetes clinic', amount: 180, date: '28 Nov', status: 'paid' },
+      { title: 'Knee physio, 6 sessions', amount: 540, date: 'Mar 2025', status: 'paid' },
+    ],
+    notes: [
+      { title: 'Prefers her daughter at reviews', detail: 'Nisha helps with medication at home', date: '2 Dec', by: nadia },
+      { title: 'Worried about the hospital bill', detail: 'Offered a payment plan; follow up with billing', date: '1 Dec', by: kofi },
+      { title: 'Vegetarian', detail: 'Let the kitchen know on admission', date: '1 Dec', by: lena },
+    ],
+  },
+  ravi: {
+    dob: '4 Jul 1959',
+    phone: '0421 330 784',
+    email: 'ravi.j@example.com',
+    address: '7/22 Station Road, Auburn NSW 2144',
+    language: 'English, Tamil',
+    gp: 'Dr Anil Varma, Auburn Medical Centre',
+    contacts: [{ name: 'Leela Jayasuriya', relation: 'Wife', phone: '0421 330 785', kin: true }],
+    covers: [medicare('3106 27741 2', '09/2028'), { name: 'Pensioner concession', number: '412 337 109K', expires: '03/2027', active: true }],
+    invoices: [
+      { title: 'Home oxygen hire', amount: 85, date: '1 Dec', status: 'overdue' },
+      { title: 'Respiratory clinic', amount: 0, date: 'Oct', status: 'paid' },
+    ],
+    notes: [{ title: 'Ex-smoker, quit 2019', detail: 'Restarted during the flare; referred to Quitline', date: '30 Nov', by: james }],
+  },
+  grace: {
+    dob: '21 Jan 1945',
+    phone: '02 9555 4410',
+    email: 'grace.holloway@example.com',
+    address: 'Room 12, Wattle Grove Aged Care, Ryde NSW 2112',
+    language: 'English',
+    gp: 'Dr Peter Lam, Ryde Medical',
+    contacts: [
+      { name: 'Michael Holloway', relation: 'Son', phone: '0418 702 551', kin: true },
+      { name: 'Wattle Grove nursing desk', relation: 'Aged care', phone: '02 9555 4400' },
+    ],
+    covers: [medicare('2290 41186 1', '11/2028'), { name: 'DVA Gold Card', number: 'NX 204718', expires: 'No expiry', active: true }],
+    invoices: [{ title: 'Hip surgery', amount: 0, date: '28 Nov', status: 'paid' }],
+    notes: [{ title: 'Hard of hearing', detail: 'Left ear better; speak slowly and face her', date: '28 Nov', by: sofia }],
+  },
+};
+
+/** Patients without a written profile get a plain one. */
+function profileFor(id: string, name: string): Profile {
+  if (PROFILES[id]) return PROFILES[id];
+  const first = name.split(' ')[0].toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
+  const n = id.length * 7 + id.charCodeAt(0);
+  return {
+    ...emptyProfile(),
+    dob: `${(n % 27) + 1} ${['Feb', 'May', 'Aug', 'Oct', 'Dec'][n % 5]} ${1955 + (n % 30)}`,
+    phone: `04${n % 10}${n % 7} ${100 + (n % 900)} ${200 + ((n * 7) % 700)}`,
+    email: `${first}@example.com`,
+    address: `${(n % 90) + 2} Harbour Street, Sydney NSW 2000`,
+    gp: 'Dr Helen Marsh, Glebe Family Practice',
+    covers: [medicare(`2${n % 1000} ${40000 + n * 11} 1`, '08/2029')],
+    invoices: [{ title: 'Clinic review', amount: 160, date: 'Nov', status: 'paid' }],
+  };
+}
+
+function patient(p: Omit<Patient, 'pinned' | 'owner' | 'createdAt' | 'careTeam' | 'profile'> & Partial<Patient>, i: number): Patient {
+  return { pinned: false, owner: 'me', careTeam: [nadia, kofi, lena], createdAt: i, profile: profileFor(p.id, p.name), ...p };
 }
 
 export function seedPatients(): Patient[] {

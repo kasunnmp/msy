@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { needsYou, patientNeedsYou, SPECIALTY_LABEL, touchpointCount, type EOC, type Patient, type Person, type Specialty, type Touchpoint, type TouchpointKind } from './data';
+import { money, needsYou, patientNeedsYou, SPECIALTY_LABEL, touchpointCount, type EOC, type Patient, type Person, type Specialty, type Touchpoint, type TouchpointKind } from './data';
+import { totals, type RecordDoc } from './records';
 import {
   IconAlertCircle,
   IconArrow,
@@ -15,40 +16,48 @@ import {
   IconHeart,
   IconLungs,
   IconMinus,
+  IconNote,
   IconPhone,
   IconPill,
   IconPlus,
   IconScalpel,
   IconScan,
+  IconShield,
+  IconUsers,
+  IconWallet,
 } from './icons';
 
 /* ---------------- layout (canvas units) ---------------- */
 
 const PATIENT = { x: 0, w: 320, h: 318 };
-const EOC_COL = { x: 376, w: 304, h: 106 };
-const TP_COL = { x: 736, w: 296, h: 106 };
+/** The person summary: contact, billing, covers, notes and more, each opening the patient's record. */
+const SUMMARY = { x: 376, w: 300, h: 404 };
+const EOC_COL = { x: 732, w: 304, h: 106 };
+const TP_COL = { x: 1092, w: 296, h: 106 };
 const GAP = 12;
 /** Where the connector bus runs, between two columns. */
 const BUS = 30;
-const WIDTH = TP_COL.x + TP_COL.w;
 
 const columnHeight = (n: number, h: number) => (n ? n * h + (n - 1) * GAP : 0);
 
 export function layout(patient: Patient, selected: EOC | null) {
   const n = Math.max(1, patient.eocs.length); // An empty card still shows one placeholder.
   const eocH = columnHeight(n, EOC_COL.h);
-  const top = Math.max(PATIENT.h, eocH);
+  const top = Math.max(PATIENT.h, SUMMARY.h, eocH);
   const patientY = (top - PATIENT.h) / 2;
+  const summaryY = (top - SUMMARY.h) / 2;
   const eocY = (top - eocH) / 2;
   const eocs = patient.eocs.map((e, i) => ({ eoc: e, x: EOC_COL.x, y: eocY + i * (EOC_COL.h + GAP) }));
   const sel = eocs.find((e) => e.eoc === selected) ?? null;
-  const tps = selected?.touchpoints ?? [];
+  const tps = sel ? sel.eoc.touchpoints : [];
   const tpH = columnHeight(tps.length, TP_COL.h);
   const selCenter = sel ? sel.y + EOC_COL.h / 2 : 0;
   const tpY = Math.max(0, selCenter - tpH / 2);
   const touchpoints = tps.map((t, i) => ({ tp: t, x: TP_COL.x, y: tpY + i * (TP_COL.h + GAP) }));
   const height = Math.max(top, tpY + tpH);
-  return { patientY, eocY, eocs, sel, touchpoints, height, width: WIDTH };
+  // Until an episode is chosen, the canvas ends at the episodes.
+  const width = touchpoints.length ? TP_COL.x + TP_COL.w : EOC_COL.x + EOC_COL.w;
+  return { patientY, summaryY, eocY, eocs, sel, touchpoints, tpY, tpH, height, width };
 }
 
 /** A connector: across from the source, along the bus, then into the target, with rounded corners. */
@@ -187,6 +196,84 @@ function PatientNode({ patient, y }: { patient: Patient; y: number }) {
   );
 }
 
+/** One line of the person summary. `focus` is the section it opens on the patient's record. */
+interface SummaryRow {
+  focus: string;
+  title: string;
+  value: string;
+  icon: (p: { size?: number }) => JSX.Element;
+  alert?: boolean;
+}
+
+function summaryRows(patient: Patient, doc: RecordDoc): SummaryRow[] {
+  const items = (id: string) => doc.sections[id]?.items ?? [];
+  const p = patient.profile;
+  const { billed, outstanding } = totals(items('billing'));
+  const covers = items('covers');
+  const notes = items('notes');
+  const scripts = items('scripts').filter((i) => i.tag === 'Active').length;
+  const results = items('results').length;
+  const contacts = items('contacts');
+  const kin = contacts.find((c) => c.tag === 'Next of kin') ?? contacts[0];
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  return [
+    { focus: 'contact', title: 'Contact', icon: IconPhone, value: [p.phone, p.email].filter(Boolean).join(' · ') || 'Not added' },
+    {
+      focus: 'billing',
+      title: 'Billing',
+      icon: IconWallet,
+      value: billed || outstanding ? `${money(billed)} billed · ${outstanding ? `${money(outstanding)} outstanding` : 'all paid'}` : 'No invoices',
+      alert: outstanding > 0,
+    },
+    { focus: 'covers', title: 'Covers', icon: IconShield, value: covers.length ? covers.map((c) => c.title).join(' · ') : 'No cover on file' },
+    { focus: 'notes', title: 'Notes', icon: IconNote, value: notes.length ? `${count(notes.length, 'note')} · ${notes[0].title}` : 'No notes yet' },
+    { focus: 'scripts', title: 'Scripts & results', icon: IconPill, value: `${count(scripts, 'active script')} · ${count(results, 'result')}` },
+    {
+      focus: 'contacts',
+      title: 'Contacts & addresses',
+      icon: IconUsers,
+      value: kin ? `${kin.title}, ${kin.detail.split(' · ')[0].toLowerCase()}` : p.address || 'Not added',
+    },
+  ];
+}
+
+function SummaryNode({ patient, doc, y, onOpen }: { patient: Patient; doc: RecordDoc; y: number; onOpen: (focus?: string) => void }) {
+  return (
+    <section className="pt-node pt-node--summary" style={{ left: SUMMARY.x, top: y, width: SUMMARY.w, height: SUMMARY.h }} aria-label="Person summary">
+      <header className="pt-summary__head">
+        <span className="pt-node__titles">
+          <span className="pt-node__title">Person summary</span>
+          <span className="pt-node__sub">{patient.profile.dob ? `Born ${patient.profile.dob}` : 'Details not added'}</span>
+        </span>
+        <button type="button" className="pt-summary__all" onClick={() => onOpen()}>
+          Full record
+          <span className="pt-summary__tilt" aria-hidden="true">
+            <IconArrow dir="up" size={13} />
+          </span>
+        </button>
+      </header>
+      <ul className="pt-summary__rows">
+        {summaryRows(patient, doc).map((r) => (
+          <li key={r.focus}>
+            <button type="button" className={`pt-summary__row${r.alert ? ' is-alert' : ''}`} aria-label={`${r.title}: ${r.value}. Open`} onClick={() => onOpen(r.focus)}>
+              <span className="pt-node__icon" aria-hidden="true">
+                <r.icon size={16} />
+              </span>
+              <span className="pt-summary__text">
+                <span className="pt-summary__label">{r.title}</span>
+                <span className="pt-summary__value">{r.value}</span>
+              </span>
+              <span className="pt-summary__go" aria-hidden="true">
+                <IconArrow dir="up" size={13} />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function EOCNode({ eoc, x, y, selected, onSelect, onOpen }: { eoc: EOC; x: number; y: number; selected: boolean; onSelect: () => void; onOpen: () => void }) {
   const waiting = needsYou(eoc);
   const scheduled = eoc.touchpoints.filter((t) => t.status === 'scheduled').length;
@@ -300,22 +387,29 @@ const PAD = 28;
 
 interface CanvasProps {
   patient: Patient;
+  /** The patient's own record, for the person summary. */
+  profile: RecordDoc;
+  /** The episode showing its touchpoints, or null for none. */
   selectedId: string | null;
-  onSelect: (eocId: string) => void;
+  onSelect: (eocId: string | null) => void;
   /** Open an episode, or one of its touchpoints, on its record page. */
   onOpen: (eocId: string, tpId?: string) => void;
+  /** Open the patient's own record, at a section. */
+  onOpenProfile: (focus?: string) => void;
   busy?: boolean;
 }
 
 /**
- * The patient canvas: the patient card, linked to each Episode of Care, and the
- * selected episode linked to its touchpoints. Drag the empty space to pan;
- * scroll to pan, ⌘/Ctrl + scroll or the controls to zoom.
+ * The patient canvas: the patient card, then the person summary, then each
+ * Episode of Care, and the chosen episode's touchpoints. Drag the empty space
+ * to pan; scroll to pan, ⌘/Ctrl + scroll or the controls to zoom.
  */
-export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: CanvasProps) {
+export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, onOpenProfile, busy }: CanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 988, h: 520 });
   const [view, setView] = useState<View>({ x: PAD, y: PAD, k: 1 });
+  /** Moves the view smoothly, for a moment, when the canvas moves on its own. */
+  const [glide, setGlide] = useState(false);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
 
   const selected = patient.eocs.find((e) => e.id === selectedId) ?? null;
@@ -339,6 +433,24 @@ export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: C
 
   // Fit when another patient opens, or the window changes size.
   useEffect(fit, [patient.id, size.w, size.h]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An episode opened its touchpoints: bring them into view.
+  useEffect(() => {
+    if (!L.touchpoints.length) return;
+    setView((v) => {
+      const right = v.x + (TP_COL.x + TP_COL.w) * v.k;
+      const top = v.y + L.tpY * v.k;
+      const bottom = top + L.tpH * v.k;
+      let { x, y } = v;
+      if (right > size.w - PAD) x -= right - (size.w - PAD);
+      if (bottom > size.h - PAD) y -= Math.min(bottom - (size.h - PAD), top - PAD);
+      else if (top < PAD) y += PAD - top;
+      return x === v.x && y === v.y ? v : { ...v, x, y };
+    });
+    setGlide(true);
+    const t = window.setTimeout(() => setGlide(false), 400);
+    return () => window.clearTimeout(t);
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = useCallback((factor: number, cx: number, cy: number) => {
     setView((v) => {
@@ -364,7 +476,8 @@ export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: C
     return () => el.removeEventListener('wheel', onWheel);
   }, [zoomAt]);
 
-  const eocLinks = L.eocs.map((e) => link(PATIENT.x + PATIENT.w, L.patientY + PATIENT.h / 2, PATIENT.x + PATIENT.w + BUS, e.x, e.y + EOC_COL.h / 2));
+  const summaryLink = link(PATIENT.x + PATIENT.w, L.patientY + PATIENT.h / 2, PATIENT.x + PATIENT.w + BUS, SUMMARY.x, L.summaryY + SUMMARY.h / 2);
+  const eocLinks = L.eocs.map((e) => link(SUMMARY.x + SUMMARY.w, L.summaryY + SUMMARY.h / 2, SUMMARY.x + SUMMARY.w + BUS, e.x, e.y + EOC_COL.h / 2));
   const tpLinks = L.sel ? L.touchpoints.map((t) => link(EOC_COL.x + EOC_COL.w, L.sel!.y + EOC_COL.h / 2, EOC_COL.x + EOC_COL.w + BUS, t.x, t.y + TP_COL.h / 2)) : [];
 
   const center = { x: size.w / 2, y: size.h / 2 };
@@ -379,6 +492,7 @@ export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: C
       style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('.pt-node, .pt-node-open, .pt-zoom')) return;
+        setGlide(false);
         pan.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
         e.currentTarget.setPointerCapture?.(e.pointerId);
         e.currentTarget.classList.add('is-panning');
@@ -396,8 +510,9 @@ export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: C
         e.currentTarget.classList.remove('is-panning');
       }}
     >
-      <div className="pt-world" style={{ width: L.width, height: L.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+      <div className={`pt-world${glide ? ' is-glide' : ''}`} style={{ width: L.width, height: L.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="pt-links" width={L.width} height={L.height} aria-hidden="true">
+          <path d={summaryLink} className="pt-link is-active" />
           {eocLinks.map((d, i) => (
             <path key={`e${i}`} d={d} className={`pt-link${L.eocs[i].eoc === selected ? ' is-active' : ''}`} />
           ))}
@@ -405,14 +520,16 @@ export function PatientCanvas({ patient, selectedId, onSelect, onOpen, busy }: C
             <path key={`t${selected!.id}${i}`} d={d} className="pt-link is-active pt-link--enter" />
           ))}
           {/* Handles where links leave a card. */}
-          {L.eocs.length > 0 && <circle className="pt-handle" cx={PATIENT.x + PATIENT.w} cy={L.patientY + PATIENT.h / 2} r={4} />}
+          <circle className="pt-handle" cx={PATIENT.x + PATIENT.w} cy={L.patientY + PATIENT.h / 2} r={4} />
+          {L.eocs.length > 0 && <circle className="pt-handle" cx={SUMMARY.x + SUMMARY.w} cy={L.summaryY + SUMMARY.h / 2} r={4} />}
           {L.sel && tpLinks.length > 0 && <circle className="pt-handle" cx={EOC_COL.x + EOC_COL.w} cy={L.sel.y + EOC_COL.h / 2} r={4} />}
         </svg>
 
         <PatientNode patient={patient} y={L.patientY} />
+        <SummaryNode patient={patient} doc={profile} y={L.summaryY} onOpen={onOpenProfile} />
 
         {L.eocs.map(({ eoc, x, y }) => (
-          <EOCNode key={eoc.id} eoc={eoc} x={x} y={y} selected={eoc === selected} onSelect={() => onSelect(eoc.id)} onOpen={() => onOpen(eoc.id)} />
+          <EOCNode key={eoc.id} eoc={eoc} x={x} y={y} selected={eoc === selected} onSelect={() => onSelect(eoc === selected ? null : eoc.id)} onOpen={() => onOpen(eoc.id)} />
         ))}
         {patient.eocs.length === 0 && (
           <div className="pt-node pt-node--placeholder" style={{ left: EOC_COL.x, top: L.eocY, width: EOC_COL.w, height: EOC_COL.h }}>

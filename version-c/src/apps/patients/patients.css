@@ -2296,3 +2296,196 @@ button.pt-crumb:hover {
   color: rgba(0, 0, 0, 0.9);
   background: rgba(0, 0, 0, 0.09);
 }
+
+/* ---------------- person summary (canvas) ---------------- */
+
+.pt-world.is-glide {
+  transition: transform 360ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.pt-node--summary {
+  gap: 8px;
+  padding: 12px 10px 10px;
+}
+
+.pt-summary__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 4px 0 6px;
+}
+
+.pt-summary__head .pt-node__titles {
+  flex: 1;
+}
+
+.pt-summary__all {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pt-blue);
+  background: rgba(0, 113, 227, 0.08);
+  cursor: pointer;
+}
+
+.pt-summary__all:hover {
+  background: rgba(0, 113, 227, 0.14);
+}
+
+.pt-summary__rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-summary__rows li {
+  display: flex;
+  flex: 1;
+}
+
+.pt-summary__row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.pt-summary__row + .pt-summary__row,
+.pt-summary__rows li + li {
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.pt-summary__row:hover,
+.pt-summary__row:focus-visible {
+  background: rgba(0, 0, 0, 0.035);
+}
+
+.pt-summary__row .pt-node__icon {
+  margin: 0;
+  color: #4a5bd4;
+  background: #eef0ff;
+}
+
+.pt-summary__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pt-summary__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.85);
+}
+
+.pt-summary__value {
+  overflow: hidden;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pt-summary__row.is-alert .pt-summary__value {
+  color: #c4232c;
+}
+
+.pt-summary__go {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: rgba(0, 0, 0, 0.3);
+  transition: color 120ms ease;
+}
+
+.pt-summary__row:hover .pt-summary__go {
+  color: var(--pt-blue);
+}
+
+/* ---------------- patient record page ---------------- */
+
+.pt-sec.is-flash {
+  animation: pt-flash 1.6s ease;
+}
+
+@keyframes pt-flash {
+  0%,
+  40% {
+    border-color: rgba(0, 113, 227, 0.55);
+    box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.16), 0 4px 14px rgba(0, 0, 0, 0.04);
+  }
+}
+
+.pt-stats--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pt-sec__sub {
+  margin: 2px 0 -4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.pt-row__amount {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-row__open {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+
+.pt-row__open:hover {
+  color: var(--pt-blue);
+  background: rgba(0, 113, 227, 0.08);
+}
+
+.pt-eoc-group + .pt-eoc-group {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.pt-row--eoc .pt-row__title {
+  font-weight: 600;
+}
+
+.pt-summary__go,
+.pt-summary__tilt {
+  display: inline-grid;
+  transform: rotate(45deg);
+}
