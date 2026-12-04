@@ -518,10 +518,13 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   }, [recordDoc, docs]);
 
   const cardRefreshing = patient ? !!refreshing[patient.id] : false;
+  /** A record page has the whole window: the patients list is hidden. */
+  const focused = !!(patient && record && recordDoc);
 
   return (
-    <div className="pt-app">
+    <div className={`pt-app${focused ? ' is-focused' : ''}`}>
       {/* ---------------- sidebar ---------------- */}
+      {!focused && (
       <aside className="pt-sidebar" aria-label="Patients">
         <div className="pt-sidebar__glass" aria-hidden="true" />
         <div className="pt-sidebar__drag" {...dragHandlers}>
@@ -550,6 +553,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
           </span>
         </button>
       </aside>
+      )}
 
       {/* ---------------- card ---------------- */}
       <div className="pt-main">
@@ -570,6 +574,19 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         ) : (
           <>
             <header className="pt-header" {...dragHandlers}>
+              {focused && (
+                <div className="pt-header__nav">
+                  <div className="pt-traffic pt-traffic--inline">
+                    <button type="button" className="pt-traffic__light pt-traffic__light--close" aria-label="Close Patients" onClick={onClose} />
+                    <span className="pt-traffic__light pt-traffic__light--min" aria-hidden="true" />
+                    <span className="pt-traffic__light pt-traffic__light--max" aria-hidden="true" />
+                  </div>
+                  <button type="button" className="pt-back" onClick={() => openRecord(null)} aria-label="Back to patients">
+                    <IconChevron size={18} style={{ transform: 'rotate(90deg)' }} />
+                    Patients
+                  </button>
+                </div>
+              )}
               <div className="pt-header__top">
                 <div className="pt-header__info">
                   <div className="pt-title-row">

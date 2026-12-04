@@ -298,6 +298,20 @@ describe('Patients app', () => {
     expect(screen.queryByRole('button', { name: '+ New touchpoint' })).not.toBeInTheDocument();
   });
 
+  it('a record page hides the patients list; Back returns to it', async () => {
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('button', { name: 'Open Type 2 diabetes' }));
+    expect(screen.queryByRole('navigation', { name: 'Patient cards' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to patients' }));
+    expect(nav()).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Amara Perera canvas' })).toBeInTheDocument();
+    // Coming back keeps the episode that was open. The window can still be closed from a record page.
+    expect(screen.getByRole('button', { name: /^Type 2 diabetes/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Lab result: HbA1c. Open' }));
+    await user.click(screen.getByRole('button', { name: 'Close Patients' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('the Care Minion chat opens from the bottom left and answers', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: /Cara, Care Minion/ }));
