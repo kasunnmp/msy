@@ -275,18 +275,20 @@ const PANEL_W = 340;
 const PANEL_GAP = 12;
 
 /**
- * Cara slides out from behind the window's left edge, full height, like the
- * Reporting app's side panel. Near the screen edge it stays on screen and
- * sits over the window instead.
+ * Cara slides out from behind the window's right edge, full height. Near the
+ * screen edge it stays on screen and sits over the window instead.
  */
 function MinionPanel({ patient, onClose, shell }: { patient: Patient | null; onClose: () => void; shell: React.RefObject<HTMLDivElement> }) {
-  const [left, setLeft] = useState(-(PANEL_W + PANEL_GAP));
+  const [left, setLeft] = useState<number | null>(null);
   useLayoutEffect(() => {
-    const x = shell.current?.getBoundingClientRect().left ?? 0;
-    const next = Math.max(PANEL_GAP - x, -(PANEL_W + PANEL_GAP));
+    const r = shell.current?.getBoundingClientRect();
+    const width = r?.width ?? 0;
+    const room = window.innerWidth - (r?.right ?? 0);
+    // Beside the window when it fits, else as far right as the screen allows.
+    const next = room >= PANEL_W + PANEL_GAP * 2 ? width + PANEL_GAP : Math.max(0, width - (PANEL_W + PANEL_GAP - room));
     if (next !== left) setLeft(next);
   });
-  const over = left > -(PANEL_W + PANEL_GAP);
+  const over = left !== null && left < (shell.current?.getBoundingClientRect().width ?? 0);
   const first = patient?.name.split(' ')[0];
   const [messages, setMessages] = useState<ChatMessage[]>([
     { id: 0, from: 'minion', text: first ? `Hi, I’m Cara, the Care Minion. Ask me about ${first}’s episodes of care, results or medications.` : 'Hi, I’m Cara, the Care Minion.' },
@@ -308,7 +310,7 @@ function MinionPanel({ patient, onClose, shell }: { patient: Patient | null; onC
     ]);
   };
   return (
-    <div className={`pt-minion-panel${over ? ' is-over' : ''}`} role="dialog" aria-label="Care Minion chat" style={{ left, width: PANEL_W }} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className={`pt-minion-panel${over ? ' is-over' : ''}`} role="dialog" aria-label="Care Minion chat" style={{ left: left ?? '100%', width: PANEL_W }} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <header className="pt-minion-panel__header">
         <strong>Cara</strong>
         <span>Care Minion</span>

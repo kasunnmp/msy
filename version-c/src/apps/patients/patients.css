@@ -1009,7 +1009,7 @@
   height: 100%;
 }
 
-/* Cara: full height, beside the window's left edge, sliding out from behind it. */
+/* Cara: full height, beside the window's right edge, sliding out from behind it. */
 .pt-minion-panel {
   --pt-blue: #0090ff;
   --pt-faint: rgba(0, 0, 0, 0.45);
@@ -1041,7 +1041,7 @@
 @keyframes pt-panel-in {
   from {
     opacity: 0;
-    transform: translateX(48px) scale(0.98);
+    transform: translateX(-48px) scale(0.98);
   }
 }
 
