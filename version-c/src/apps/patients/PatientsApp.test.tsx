@@ -139,16 +139,40 @@ describe('Patients app', () => {
     expect(screen.getByRole('button', { name: 'Lab result: Blood gas. Open' })).toBeInTheDocument();
   });
 
-  it('sidebar: My patients and Shared with me, pinned first, and View all', async () => {
-    const { user } = setup();
-    const mine = within(screen.getByRole('region', { name: 'My patients' }));
-    const names = mine.getAllByRole('button', { name: /^(?!Pin|Unpin|View all)/ }).map((b) => b.textContent);
-    expect(names.slice(0, 2).map((n) => n?.trim())).toEqual(['Amara Perera', 'Ravi Jayasuriya']); // pinned
-    expect(mine.queryByText('Elijah Brown')).not.toBeInTheDocument();
-    await user.click(mine.getByRole('button', { name: 'View all' }));
-    expect(mine.getByText('Elijah Brown')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Shared with me' })).toBeInTheDocument();
+  it('sidebar: one full list, pinned first, and no Shared with me', async () => {
+    setup();
+    const list = within(screen.getByRole('region', { name: 'All patients' }));
+    const names = list.getAllByRole('button', { name: /^(?!Pin|Unpin)/ }).map((b) => b.textContent?.trim());
+    expect(names).toHaveLength(8); // everyone, shared cards included; no View all
+    expect(names.slice(0, 3)).toEqual(['Amara Perera', 'Ravi Jayasuriya', 'Oliver Grant']); // pinned
+    expect(names).toContain('Elijah Brown');
+    expect(screen.queryByRole('region', { name: 'Shared with me' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View all' })).not.toBeInTheDocument();
+  });
 
+  it('search filters the list by name, MRN, location or tag', async () => {
+    const { user } = setup();
+    const search = screen.getByRole('searchbox', { name: 'Search patients' });
+    const names = () => within(nav()).queryAllByRole('button', { name: /^(?!Pin|Unpin)/ }).map((b) => b.textContent?.trim());
+    await user.type(search, 'tomas');
+    expect(names()).toEqual(['Tomás Alvarez']);
+    expect(screen.getByText('1 found')).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, '117 650');
+    expect(names()).toEqual(['Grace Holloway']);
+    await user.clear(search);
+    await user.type(search, 'clinic');
+    expect(names()).toEqual(['Tomás Alvarez', 'Hana Sato', 'Inés Duarte']);
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    expect(screen.getByText('No patients match “zzz”.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveValue('');
+    expect(names()).toHaveLength(8);
+  });
+
+  it('a patient opens from the list', async () => {
+    const { user } = setup();
     await user.click(within(nav()).getByRole('button', { name: /^Grace Holloway/ }));
     expect(screen.getByRole('heading', { name: 'Grace Holloway', level: 2 })).toBeInTheDocument();
     expect(within(nav()).getByRole('button', { name: /^Grace Holloway/ })).toHaveAttribute('aria-current', 'page');

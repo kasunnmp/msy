@@ -1,5 +1,5 @@
 import './patients.css';
-import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useNow } from '../../components/useNow';
 import { PatientCanvas } from './Canvas';
 import { isMine, refreshedLabel, seedPatients, SPECIALTY_LABEL, type EOC, type Patient, type Tag, type Touchpoint, emptyProfile } from './data';
@@ -15,6 +15,7 @@ import {
   IconPin,
   IconPlus,
   IconRefresh,
+  IconSearch,
   IconSend,
   IconUnpin,
 } from './icons';
@@ -33,8 +34,6 @@ const REFRESH_MS = 900;
 /** Time an export takes in the demo. */
 const EXPORT_MS = 1600;
 const AUTO_REFRESH_MS = 60_000;
-/** Items shown per sidebar section before "View all". */
-const SECTION_LIMIT = 5;
 
 
 interface ToastState {
@@ -78,29 +77,37 @@ function Spinner() {
 
 /* ------------------------------------------------------------------ */
 
-function SidebarSection({
-  title,
+/** Matches a search: name, MRN, location or a tag. */
+function matches(p: Patient, q: string) {
+  const query = q.trim().toLowerCase();
+  if (!query) return true;
+  const digits = query.replace(/\s/g, '');
+  return (
+    [p.name, p.location, ...p.tags.map((t) => t.name)].some((v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(query.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) ||
+    (/^\d+$/.test(digits) && p.mrn.replace(/\s/g, '').includes(digits))
+  );
+}
+
+/** Every patient, pinned first, filtered by the search. */
+function PatientList({
   patients,
+  query,
   selectedId,
   onSelect,
   onTogglePin,
 }: {
-  title: string;
   patients: Patient[];
+  query: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onTogglePin: (id: string) => void;
 }) {
-  const [all, setAll] = useState(false);
   // Pinned first, then the rest in the order they were added.
-  const sorted = [...patients].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.createdAt - b.createdAt);
-  let shown = all ? sorted : sorted.slice(0, SECTION_LIMIT);
-  const selected = sorted.find((p) => p.id === selectedId);
-  if (selected && !shown.includes(selected)) shown = [...shown, selected];
-
+  const shown = patients.filter((p) => matches(p, query)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.createdAt - b.createdAt);
   return (
-    <section className="pt-nav__section" aria-label={title}>
-      <h2 className="pt-nav__heading">{title}</h2>
+    <section className="pt-nav__section" aria-label="All patients">
+      <h2 className="pt-nav__heading">{query.trim() ? `${shown.length} found` : 'All patients'}</h2>
+      {shown.length === 0 && <p className="pt-nav__empty">No patients match “{query.trim()}”.</p>}
       <ul className="pt-nav__list">
         {shown.map((p) => (
           <li key={p.id} className={`pt-nav__item${p.id === selectedId ? ' is-active' : ''}`}>
@@ -115,12 +122,6 @@ function SidebarSection({
           </li>
         ))}
       </ul>
-      {sorted.length > SECTION_LIMIT && (
-        <button type="button" className="pt-nav__more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show less' : 'View all'}
-          <IconChevron size={18} style={{ transform: all ? 'rotate(180deg)' : undefined }} />
-        </button>
-      )}
     </section>
   );
 }
@@ -269,7 +270,23 @@ function minionAnswer(p: Patient) {
   return `I checked ${first}’s ${p.eocs.length} episodes of care. ${waiting.length === 1 ? 'One result needs' : `${waiting.length} results need`} you: ${waiting.join('; ')}.`;
 }
 
-function MinionPanel({ patient, onClose }: { patient: Patient | null; onClose: () => void }) {
+/** The chat panel's width, and its gap from the window. */
+const PANEL_W = 340;
+const PANEL_GAP = 12;
+
+/**
+ * Cara slides out from behind the window's left edge, full height, like the
+ * Reporting app's side panel. Near the screen edge it stays on screen and
+ * sits over the window instead.
+ */
+function MinionPanel({ patient, onClose, shell }: { patient: Patient | null; onClose: () => void; shell: React.RefObject<HTMLDivElement> }) {
+  const [left, setLeft] = useState(-(PANEL_W + PANEL_GAP));
+  useLayoutEffect(() => {
+    const x = shell.current?.getBoundingClientRect().left ?? 0;
+    const next = Math.max(PANEL_GAP - x, -(PANEL_W + PANEL_GAP));
+    if (next !== left) setLeft(next);
+  });
+  const over = left > -(PANEL_W + PANEL_GAP);
   const first = patient?.name.split(' ')[0];
   const [messages, setMessages] = useState<ChatMessage[]>([
     { id: 0, from: 'minion', text: first ? `Hi, I’m Cara, the Care Minion. Ask me about ${first}’s episodes of care, results or medications.` : 'Hi, I’m Cara, the Care Minion.' },
@@ -291,7 +308,7 @@ function MinionPanel({ patient, onClose }: { patient: Patient | null; onClose: (
     ]);
   };
   return (
-    <div className="pt-minion-panel" role="dialog" aria-label="Care Minion chat">
+    <div className={`pt-minion-panel${over ? ' is-over' : ''}`} role="dialog" aria-label="Care Minion chat" style={{ left, width: PANEL_W }} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <header className="pt-minion-panel__header">
         <strong>Cara</strong>
         <span>Care Minion</span>
@@ -343,6 +360,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const [refresh, setRefresh] = useState<Record<string, number>>({});
   const [refreshing, setRefreshing] = useState<Record<string, true>>({});
   const timers = useRef<number[]>([]);
+  const shell = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -353,8 +371,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   };
 
   const patient = patients.find((p) => p.id === selectedId) ?? null;
-  const mine = patients.filter(isMine);
-  const shared = patients.filter((p) => !isMine(p));
+  const [query, setQuery] = useState('');
   // Demo: every card was last refreshed a minute before the app opened.
   const [openedAt] = useState(() => Date.now() - 60_000);
   const refreshedAt = (id: string) => refresh[id] ?? openedAt;
@@ -524,6 +541,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const focused = !!(patient && record && recordDoc);
 
   return (
+    <div className="pt-shell" ref={shell}>
     <div className={`pt-app${focused ? ' is-focused' : ''}`}>
       {/* ---------------- sidebar ---------------- */}
       {!focused && (
@@ -542,10 +560,25 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
             </button>
           </div>
         </div>
+        <div className="pt-search" role="search">
+          <IconSearch size={16} />
+          <input
+            type="search"
+            className="pt-search__input"
+            placeholder="Search patients"
+            aria-label="Search patients"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && query && (e.stopPropagation(), setQuery(''))}
+          />
+          {query && (
+            <button type="button" className="pt-search__clear" aria-label="Clear search" onClick={() => setQuery('')}>
+              <IconClose size={12} />
+            </button>
+          )}
+        </div>
         <nav className="pt-nav" aria-label="Patient cards">
-          <SidebarSection title="My patients" patients={mine} selectedId={selectedId} onSelect={select} onTogglePin={togglePin} />
-          {/* Only when something has been shared. */}
-          {shared.length > 0 && <SidebarSection title="Shared with me" patients={shared} selectedId={selectedId} onSelect={select} onTogglePin={togglePin} />}
+          <PatientList patients={patients} query={query} selectedId={selectedId} onSelect={select} onTogglePin={togglePin} />
         </nav>
         <button type="button" className={`pt-minion${minionOpen ? ' is-open' : ''}`} aria-expanded={minionOpen} aria-label="Cara, Care Minion. Open chat" onClick={() => setMinionOpen(!minionOpen)}>
           <span className="pt-minion__avatar" aria-hidden="true" />
@@ -680,7 +713,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         )}
       </div>
 
-      {minionOpen && <MinionPanel patient={patient} onClose={() => setMinionOpen(false)} />}
 
       {toast && (
         <div className="pt-toast" role="status" key={toast.id}>
@@ -705,6 +737,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
           }}
         />
       )}
+    </div>
+      {minionOpen && !focused && <MinionPanel patient={patient} shell={shell} onClose={() => setMinionOpen(false)} />}
     </div>
   );
 }
