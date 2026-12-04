@@ -267,7 +267,7 @@ describe('Patients app', () => {
     expect(screen.getByText('No episodes of care yet')).toBeInTheDocument();
   });
 
-  it('a touchpoint opens its record page: section cards on a canvas', async () => {
+  it('a touchpoint opens its cards on the canvas, beside it; Back returns to the overview', async () => {
     const { user } = setup();
     await user.click(eoc(/^Chest pain admission/));
     await user.click(screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' }));
@@ -277,12 +277,28 @@ describe('Patients app', () => {
     const result = within(board).getByRole('region', { name: 'Result' });
     expect(within(result).getByText('38 ng/L', { selector: 'b' })).toBeInTheDocument();
     expect(within(result).getByText('Sticky: Penicillin allergy')).toBeInTheDocument();
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(crumbs).getByText('Troponin (repeat)')).toHaveAttribute('aria-current', 'page');
+    // On the canvas, not a page: the patients list and the other cards stay.
+    const canvas = screen.getByRole('region', { name: 'Amara Perera canvas' });
+    expect(within(canvas).getByRole('group', { name: 'Troponin (repeat) details' })).toContainElement(board);
+    expect(screen.getByRole('navigation', { name: 'Patient cards' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' })).toHaveAttribute('aria-expanded', 'true');
+    expect(canvas.querySelector('.pt-world')).toHaveClass('has-detail');
+    expect(canvas.querySelectorAll('.pt-link--detail')).toHaveLength(1);
 
-    // Back to the canvas.
-    await user.click(within(crumbs).getByRole('button', { name: /Amara Perera/ }));
-    expect(screen.getByRole('region', { name: 'Amara Perera canvas' })).toBeInTheDocument();
+    // Another touchpoint swaps the cards.
+    await user.click(screen.getByRole('button', { name: 'Imaging: Chest X-ray. Open' }));
+    expect(screen.getByRole('group', { name: 'Chest X-ray details' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Troponin (repeat) details' })).not.toBeInTheDocument();
+
+    // Back, from the cards or the canvas corner.
+    await user.click(within(screen.getByRole('group', { name: 'Chest X-ray details' })).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('group', { name: /details$/ })).not.toBeInTheDocument();
+    expect(canvas.querySelector('.pt-world')).not.toHaveClass('has-detail');
+    expect(eoc(/^Chest pain admission/)).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Lab result: Troponin (repeat). Open' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
+    expect(screen.queryByRole('group', { name: /details$/ })).not.toBeInTheDocument();
   });
 
   it('an episode opens from its corner button or a double-click, and links to its touchpoints', async () => {
@@ -318,7 +334,9 @@ describe('Patients app', () => {
     expect(within(details).getByText('Done')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Activity log' })).getByText('Edited touchpoint')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    // The canvas beside it changes at once.
+    expect(screen.getByRole('button', { name: 'Lab result: Troponin at 12h. Open' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
     // Nothing on the chest pain episode needs anyone now.
     expect(within(screen.getByRole('article', { name: 'Amara Perera, patient' })).getByText('1 needs you')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lab result: Troponin at 12h. Open' })).toBeInTheDocument();
@@ -368,8 +386,10 @@ describe('Patients app', () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'Open Hypertension' }));
     await user.click(screen.getByRole('button', { name: '+ New touchpoint' }));
-    expect(screen.getByRole('region', { name: 'New appointment sections' })).toBeInTheDocument();
-    await user.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Hypertension' }));
+    // It opens on the canvas, beside the episode's touchpoints.
+    expect(screen.getByRole('group', { name: 'New appointment details' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Appointment: New appointment. Open' })).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(screen.getByRole('region', { name: 'Episode of care' })).getByRole('button', { name: 'Open Hypertension' }));
     expect(within(screen.getByRole('region', { name: 'Touchpoints' })).getAllByRole('button', { name: /^Open / })).toHaveLength(4);
   });
 

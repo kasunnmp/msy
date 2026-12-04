@@ -36,6 +36,10 @@ const SUMMARY = { x: 376, w: 300, h: 404 };
 const EOC_COL = { x: 732, w: 304, h: 106 };
 const TP_COL = { x: 1092, w: 296, h: 106 };
 const GAP = 12;
+/** A touchpoint's detail cards, opened on the canvas to the right of the touchpoints. */
+const DETAIL = { x: TP_COL.x + TP_COL.w + 64, w: 980 };
+/** Room left of the detail frame when the view focuses it, so its touchpoint stays in sight. */
+const FOCUS_LEAD = 96;
 /** Where the connector bus runs, between two columns. */
 const BUS = 30;
 
@@ -336,7 +340,7 @@ function EOCNode({ eoc, x, y, selected, scanning, onSelect, onOpen }: { eoc: EOC
   );
 }
 
-function TouchpointNode({ tp, x, y, index, ghost, glow, onOpen }: { tp: Touchpoint; x: number; y: number; index: number; ghost?: boolean; glow?: boolean; onOpen: () => void }) {
+function TouchpointNode({ tp, x, y, index, ghost, glow, open, onOpen }: { tp: Touchpoint; x: number; y: number; index: number; ghost?: boolean; glow?: boolean; open?: boolean; onOpen: () => void }) {
   const Icon = KIND_ICON[tp.kind];
   const badge = ghost ? (
     <span className="pt-badge pt-badge--cara">Draft</span>
@@ -346,10 +350,11 @@ function TouchpointNode({ tp, x, y, index, ghost, glow, onOpen }: { tp: Touchpoi
   return (
     <button
       type="button"
-      className={`pt-node pt-node--tp pt-node--${tp.kind}${tp.status === 'review' ? ' is-review' : ''}${ghost ? ' is-ghost' : ''}${glow ? ' is-new' : ''}`}
+      className={`pt-node pt-node--tp pt-node--${tp.kind}${tp.status === 'review' ? ' is-review' : ''}${ghost ? ' is-ghost' : ''}${glow ? ' is-new' : ''}${open ? ' is-open' : ''}`}
       style={{ left: x, top: y, width: TP_COL.w, height: TP_COL.h, animationDelay: ghost || glow ? undefined : `${index * 40}ms` }}
       aria-label={ghost ? `Draft by Cara: ${tp.title}` : `${KIND_LABEL[tp.kind]}: ${tp.title}. Open`}
       aria-disabled={ghost || undefined}
+      aria-expanded={ghost ? undefined : !!open}
       onClick={ghost ? undefined : onOpen}
     >
       <span className="pt-node__head">
@@ -410,6 +415,10 @@ interface CanvasProps {
   glowId?: string | null;
   /** Width covered on the right by Cara's panel: fit and pan keep clear of it. */
   rightInset?: number;
+  /** A touchpoint's detail cards, shown beside it; the view focuses them. */
+  detail?: { key: string; tpId: string; title: string; node: ReactNode } | null;
+  /** Back to the overview. */
+  onCloseDetail?: () => void;
 }
 
 /**
@@ -417,7 +426,7 @@ interface CanvasProps {
  * Episode of Care, and the chosen episode's touchpoints. Drag the empty space
  * to pan; scroll to pan, ⌘/Ctrl + scroll or the controls to zoom.
  */
-export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, onOpenProfile, busy, scanId = null, ghost = null, glowId = null, rightInset = 0 }: CanvasProps) {
+export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, onOpenProfile, busy, scanId = null, ghost = null, glowId = null, rightInset = 0, detail = null, onCloseDetail }: CanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 988, h: 520 });
   const [view, setView] = useState<View>({ x: PAD, y: PAD, k: 1 });
@@ -427,6 +436,19 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
 
   const selected = patient.eocs.find((e) => e.id === selectedId) ?? null;
   const L = layout(patient, selected, ghost);
+  // The open touchpoint's detail frame: level with it, to the right of the column.
+  const detailTp = detail ? L.touchpoints.find((t) => t.tp.id === detail.tpId) ?? null : null;
+  const frameY = detailTp ? Math.max(0, detailTp.y - 24) : 0;
+  const [frameH, setFrameH] = useState(640);
+  const frameRo = useRef<ResizeObserver | null>(null);
+  const frameRef = useCallback((el: HTMLDivElement | null) => {
+    frameRo.current?.disconnect();
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    frameRo.current = new ResizeObserver(() => setFrameH(el.offsetHeight));
+    frameRo.current.observe(el);
+  }, []);
+  const W = detailTp ? DETAIL.x + DETAIL.w : L.width;
+  const H = detailTp ? Math.max(L.height, frameY + frameH) : L.height;
   /** The part of the viewport not under Cara's panel. */
   const room = Math.max(320, size.w - rightInset);
 
@@ -442,9 +464,9 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
   }, []);
 
   const fit = useCallback(() => {
-    const k = Math.max(MIN_K, Math.min(1, (room - PAD * 2) / L.width, (size.h - PAD * 2) / L.height));
-    setView({ k, x: Math.max(PAD, (room - L.width * k) / 2), y: Math.max(PAD, (size.h - L.height * k) / 2) });
-  }, [room, size.h, L.width, L.height]);
+    const k = Math.max(MIN_K, Math.min(1, (room - PAD * 2) / W, (size.h - PAD * 2) / H));
+    setView({ k, x: Math.max(PAD, (room - W * k) / 2), y: Math.max(PAD, (size.h - H * k) / 2) });
+  }, [room, size.h, W, H]);
 
   // Fit when another patient opens, the window changes size, or Cara's panel covers part of it.
   useEffect(fit, [patient.id, room, size.h]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -468,6 +490,26 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
     const t = window.setTimeout(() => setGlide(false), 400);
     return () => window.clearTimeout(t);
   }, [selectedId, !!ghost]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A touchpoint opened: glide to its detail cards. Closed: glide back to the overview.
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const key = detailTp ? detail!.key : null;
+    if (key === shown.current) return;
+    const was = shown.current;
+    shown.current = key;
+    if (key) {
+      const k = Math.max(MIN_K, Math.min(1, (room - PAD * 2) / (DETAIL.w + FOCUS_LEAD)));
+      setView({ k, x: PAD - (DETAIL.x - FOCUS_LEAD) * k, y: PAD - frameY * k });
+    } else if (was) {
+      // Fit to the overview without the frame.
+      const k = Math.max(MIN_K, Math.min(1, (room - PAD * 2) / L.width, (size.h - PAD * 2) / L.height));
+      setView({ k, x: Math.max(PAD, (room - L.width * k) / 2), y: Math.max(PAD, (size.h - L.height * k) / 2) });
+    } else return;
+    setGlide(true);
+    const t = window.setTimeout(() => setGlide(false), 400);
+    return () => window.clearTimeout(t);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = useCallback((factor: number, cx: number, cy: number) => {
     setView((v) => {
@@ -508,7 +550,7 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
       aria-label={`${patient.name} canvas`}
       style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest('.pt-node, .pt-node-open, .pt-zoom')) return;
+        if ((e.target as HTMLElement).closest('.pt-node, .pt-node-open, .pt-zoom, .pt-detail, .pt-canvas-back')) return;
         setGlide(false);
         pan.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -527,8 +569,14 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
         e.currentTarget.classList.remove('is-panning');
       }}
     >
-      <div className={`pt-world${glide ? ' is-glide' : ''}`} style={{ width: L.width, height: L.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
-        <svg className="pt-links" width={L.width} height={L.height} aria-hidden="true">
+      <div className={`pt-world${glide ? ' is-glide' : ''}${detailTp ? ' has-detail' : ''}`} style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <svg className="pt-links" width={W} height={H} aria-hidden="true">
+          {detailTp && (
+            <>
+              <path key={`d${detail!.key}`} d={`M${TP_COL.x + TP_COL.w},${detailTp.y + TP_COL.h / 2} H${DETAIL.x}`} className="pt-link is-active pt-link--enter pt-link--detail" />
+              <circle className="pt-handle" cx={TP_COL.x + TP_COL.w} cy={detailTp.y + TP_COL.h / 2} r={4} />
+            </>
+          )}
           <path d={summaryLink} className="pt-link is-active" />
           {eocLinks.map((d, i) => (
             <path key={`e${i}`} d={d} className={`pt-link${L.eocs[i].eoc === selected ? ' is-active' : ''}`} />
@@ -559,10 +607,25 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
 
         <div className="pt-tp-col" key={selected?.id ?? 'none'}>
           {L.touchpoints.map(({ tp, x, y }, i) => (
-            <TouchpointNode key={tp.id} tp={tp} x={x} y={y} index={i} ghost={ghost?.tp.id === tp.id} glow={glowId === tp.id} onOpen={() => onOpen(selected!.id, tp.id)} />
+            <TouchpointNode key={tp.id} tp={tp} x={x} y={y} index={i} ghost={ghost?.tp.id === tp.id} glow={glowId === tp.id} open={detailTp?.tp.id === tp.id} onOpen={() => onOpen(selected!.id, tp.id)} />
           ))}
         </div>
+
+        {detailTp && (
+          <div ref={frameRef} key={detail!.key} className="pt-detail" style={{ left: DETAIL.x, top: frameY, width: DETAIL.w }} role="group" aria-label={`${detail!.title} details`}>
+            {detail!.node}
+          </div>
+        )}
       </div>
+
+      {detailTp && (
+        <button type="button" className="pt-canvas-back" onClick={onCloseDetail}>
+          <span className="pt-crumb__back" aria-hidden="true">
+            <IconArrow dir="up" size={14} />
+          </span>
+          Back to overview
+        </button>
+      )}
 
       <div className="pt-zoom" role="group" aria-label="Zoom" style={rightInset ? { right: rightInset + 14 } : undefined}>
         <button type="button" className="pt-zoom__btn" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2, center.x, center.y)} disabled={view.k <= MIN_K + 1e-3}>

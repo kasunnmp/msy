@@ -18,6 +18,10 @@ interface Props {
   onUpdatePatient: (patch: Partial<Patient>) => void;
   /** Open another record, or null for the patient canvas. */
   onOpen: (r: RecordRef | null) => void;
+  /** 'canvas': shown on the patient canvas, beside its touchpoint, with a Back button instead of breadcrumbs. */
+  variant?: 'page' | 'canvas';
+  /** Back to the canvas overview (canvas variant). */
+  onBack?: () => void;
 }
 
 /* ---------------- small pieces ---------------- */
@@ -168,7 +172,8 @@ function AddItemForm({ onAdd, onCancel, sectionTitle }: { onAdd: (title: string,
 
 /* ---------------- the page ---------------- */
 
-export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdateEoc, onUpdateTp, onUpdatePatient, onOpen }: Props) {
+export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdateEoc, onUpdateTp, onUpdatePatient, onOpen, variant = 'page', onBack }: Props) {
+  const onCanvas = variant === 'canvas';
   const isPatient = record.kind === 'patient';
   // The patient's own page has no episode; its sections never ask for one.
   const eoc = (record.kind === 'patient' ? undefined : patient.eocs.find((e) => e.id === record.eocId)) as EOC;
@@ -741,7 +746,28 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
   const status = isPatient ? statusLabel : tp ? TP_STATUS[tp.status] : eoc.status === 'active' ? (['blue', 'Active'] as [Tone, string]) : (['green', 'Closed'] as [Tone, string]);
 
   return (
-    <div className="pt-record">
+    <div
+      className={`pt-record${onCanvas ? ' pt-record--canvas' : ''}`}
+      onKeyDown={(e) => {
+        // Esc goes back to the overview, unless it is closing a form.
+        if (onCanvas && e.key === 'Escape' && !(e.target as HTMLElement).closest('form')) onBack?.();
+      }}
+    >
+      {onCanvas ? (
+        <div className="pt-record__bar">
+          <button type="button" className="pt-button pt-button--small pt-record__back" onClick={onBack}>
+            <span className="pt-crumb__back" aria-hidden="true">
+              <IconArrow dir="up" size={14} />
+            </span>
+            Back
+          </button>
+          <h2 className="pt-record__title">{title}</h2>
+          <span className="pt-record__kind">{tp ? KIND_LABEL[tp.kind] : 'Episode of care'}</span>
+          <Pill tone={status[0]}>{status[1]}</Pill>
+          {readOnly && <span className="pt-chip">View only</span>}
+          <span className="pt-record__where">in {eoc.title}</span>
+        </div>
+      ) : (
       <div className="pt-record__bar">
         <nav className="pt-crumbs" aria-label="Breadcrumb">
           <button type="button" className="pt-crumb" onClick={() => onOpen(null)}>
@@ -778,6 +804,7 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
           Done
         </button>
       </div>
+      )}
 
       <div className="pt-board" role="region" aria-label={`${title} sections`}>
         <div className="pt-toolbar" role="toolbar" aria-label="Layout" aria-orientation="vertical">

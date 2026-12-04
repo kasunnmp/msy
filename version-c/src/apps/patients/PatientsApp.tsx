@@ -268,6 +268,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const [openEoc, setOpenEoc] = useState<Record<string, string>>({});
   /** An episode or touchpoint open on its record page (null: the patient canvas). */
   const [record, setRecord] = useState<RecordRef | null>(null);
+  /** A touchpoint open on the canvas, its detail cards beside it. */
+  const [inline, setInline] = useState<{ eocId: string; tpId: string } | null>(null);
   /** Record pages keep their layout and edits while the app is open. */
   const [docs, setDocs] = useState<Record<string, RecordDoc>>({});
   const [renaming, setRenaming] = useState(false);
@@ -360,6 +362,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     setSelectedId(id);
     setRenaming(false);
     setRecord(null);
+    setInline(null);
   };
 
   const togglePin = (id: string) => {
@@ -405,6 +408,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     setPatients(rest);
     setSelectedId(rest.find(isMine)?.id ?? rest[0]?.id ?? null);
     setRecord(null);
+    setInline(null);
     showToast(`${p.name} moved to Trash`);
   };
 
@@ -441,12 +445,23 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const openRecord = (r: RecordRef | null) => {
     // Coming back to the canvas, keep the episode that was open.
     if (r && patient && r.kind !== 'patient') setOpenEoc((o) => ({ ...o, [patient.id]: r.eocId }));
+    // Touchpoints open on the canvas, beside their episode's touchpoints.
+    if (r?.kind === 'tp') {
+      setRecord(null);
+      setInline({ eocId: r.eocId, tpId: r.tpId });
+      return;
+    }
+    if (!r) setInline(null);
     setRecord(r);
   };
   /** What Cara does on the open patient's canvas. */
   const cara: CaraCanvas = {
     scan: setCaraScan,
-    select: (id) => patient && setOpenEoc((o) => ({ ...o, [patient.id]: id ?? '' })),
+    select: (id) => {
+      if (!patient) return;
+      setOpenEoc((o) => ({ ...o, [patient.id]: id ?? '' }));
+      setInline(null);
+    },
     ghost: setCaraGhost,
     add: (d) => {
       if (!patient) return;
@@ -461,8 +476,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   };
 
 
-  /** The open record's page: kept once made, so its layout and edits stay. */
-  const recordDoc = (() => {
+  /** A record's cards: kept once made, so their layout and edits stay. */
+  const docFor = (record: RecordRef | null): RecordDoc | undefined => {
     if (!patient || !record) return undefined;
     const key = recordKey(patient.id, record);
     if (docs[key]) return docs[key];
@@ -472,10 +487,14 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     if (record.kind === 'eoc') return eocDoc(patient, eoc);
     const tp = eoc.touchpoints.find((t) => t.id === record.tpId);
     return tp ? tpDoc(patient, eoc, tp) : undefined;
-  })();
+  };
+  const recordDoc = docFor(record);
+  const inlineRef: RecordRef | null = inline ? { kind: 'tp', ...inline } : null;
+  const inlineDoc = record ? undefined : docFor(inlineRef);
   useEffect(() => {
-    if (recordDoc && !docs[recordDoc.key]) setDocs((d) => ({ ...d, [recordDoc.key]: recordDoc }));
-  }, [recordDoc, docs]);
+    const add = [recordDoc, inlineDoc].filter((d): d is RecordDoc => !!d && !docs[d.key]);
+    if (add.length) setDocs((d) => ({ ...d, ...Object.fromEntries(add.map((x) => [x.key, x])) }));
+  }, [recordDoc, inlineDoc, docs]);
 
   const cardRefreshing = patient ? !!refreshing[patient.id] : false;
   /** A record page has the whole window: the patients list is hidden. */
@@ -644,7 +663,10 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                 patient={patient}
                 profile={docs[recordKey(patient.id, { kind: 'patient' })] ?? patientDoc(patient)}
                 selectedId={eocId}
-                onSelect={(id) => setOpenEoc((o) => ({ ...o, [patient.id]: id ?? '' }))}
+                onSelect={(id) => {
+                  setOpenEoc((o) => ({ ...o, [patient.id]: id ?? '' }));
+                  setInline(null);
+                }}
                 onOpen={(eid, tid) => openRecord(tid ? { kind: 'tp', eocId: eid, tpId: tid } : { kind: 'eoc', eocId: eid })}
                 onOpenProfile={(focus) => openRecord({ kind: 'patient', focus })}
                 busy={cardRefreshing}
@@ -652,6 +674,32 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                 ghost={minionOpen ? caraGhost : null}
                 glowId={caraGlow}
                 rightInset={minionOpen ? panelCover : 0}
+                onCloseDetail={() => setInline(null)}
+                detail={
+                  inline && inlineDoc && inlineRef
+                    ? {
+                        key: inlineDoc.key,
+                        tpId: inline.tpId,
+                        title: patient.eocs.find((e) => e.id === inline.eocId)?.touchpoints.find((t) => t.id === inline.tpId)?.title ?? '',
+                        node: (
+                          <RecordView
+                            variant="canvas"
+                            patient={patient}
+                            record={inlineRef}
+                            doc={inlineDoc}
+                            now={now}
+                            readOnly={!owned}
+                            onDoc={(fn) => setDocs((d) => ({ ...d, [inlineDoc.key]: fn(d[inlineDoc.key] ?? inlineDoc) }))}
+                            onUpdateEoc={(eid, patch) => updateEoc(patient.id, eid, patch)}
+                            onUpdateTp={(eid, tid, patch) => updateTp(patient.id, eid, tid, patch)}
+                            onUpdatePatient={(patch) => update(patient.id, () => patch)}
+                            onOpen={openRecord}
+                            onBack={() => setInline(null)}
+                          />
+                        ),
+                      }
+                    : null
+                }
               />
             )}
           </>
