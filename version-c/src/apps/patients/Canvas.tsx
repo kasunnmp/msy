@@ -36,8 +36,13 @@ const SUMMARY = { x: 376, w: 300, h: 404 };
 const EOC_COL = { x: 732, w: 304, h: 106 };
 const TP_COL = { x: 1092, w: 296, h: 106 };
 const GAP = 12;
-/** A touchpoint's detail cards, opened on the canvas to the right of the touchpoints. */
+/** A record's cards, opened on the canvas to the right of the card they belong to. */
 const DETAIL = { x: TP_COL.x + TP_COL.w + 64, w: 980 };
+/** Where the cards go when they belong to the summary or an episode: right of the episodes. */
+const DETAIL_NEAR = EOC_COL.x + EOC_COL.w + 64;
+
+/** What a detail frame belongs to: the person summary, an episode, or a touchpoint. */
+export type DetailAt = { kind: 'summary' } | { kind: 'eoc'; id: string } | { kind: 'tp'; id: string };
 /** Room left of the detail frame when the view focuses it, so its touchpoint stays in sight. */
 const FOCUS_LEAD = 96;
 /** Where the connector bus runs, between two columns. */
@@ -243,9 +248,9 @@ function summaryRows(patient: Patient, doc: RecordDoc): SummaryRow[] {
   ];
 }
 
-function SummaryNode({ patient, doc, y, scanning, onOpen }: { patient: Patient; doc: RecordDoc; y: number; scanning: boolean; onOpen: (focus?: string) => void }) {
+function SummaryNode({ patient, doc, y, scanning, open, onOpen }: { patient: Patient; doc: RecordDoc; y: number; scanning: boolean; open?: boolean; onOpen: (focus?: string) => void }) {
   return (
-    <section className={`pt-node pt-node--summary${scanning ? ' is-scanning' : ''}`} style={{ left: SUMMARY.x, top: y, width: SUMMARY.w, height: SUMMARY.h }} aria-label="Person summary">
+    <section className={`pt-node pt-node--summary${scanning ? ' is-scanning' : ''}${open ? ' is-open' : ''}`} style={{ left: SUMMARY.x, top: y, width: SUMMARY.w, height: SUMMARY.h }} aria-label="Person summary">
       <header className="pt-summary__head">
         <span className="pt-node__titles">
           <span className="pt-node__title">Person summary</span>
@@ -280,17 +285,17 @@ function SummaryNode({ patient, doc, y, scanning, onOpen }: { patient: Patient; 
   );
 }
 
-function EOCNode({ eoc, x, y, selected, scanning, onSelect, onOpen }: { eoc: EOC; x: number; y: number; selected: boolean; scanning: boolean; onSelect: () => void; onOpen: () => void }) {
+function EOCNode({ eoc, x, y, selected, open, scanning, onSelect, onOpen }: { eoc: EOC; x: number; y: number; selected: boolean; open?: boolean; scanning: boolean; onSelect: () => void; onOpen: () => void }) {
   const waiting = needsYou(eoc);
   const scheduled = eoc.touchpoints.filter((t) => t.status === 'scheduled').length;
   const Icon = SPECIALTY_ICON[eoc.specialty];
   // Episodes that need nothing and are not open on the canvas step back.
-  const dim = !selected && !scanning && waiting === 0;
+  const dim = !selected && !open && !scanning && waiting === 0;
   return (
     <>
     <button
       type="button"
-      className={`pt-node pt-node--eoc pt-node--${eoc.specialty}${selected ? ' is-selected' : ''}${dim ? ' is-dim' : ''}${scanning ? ' is-scanning' : ''}`}
+      className={`pt-node pt-node--eoc pt-node--${eoc.specialty}${selected ? ' is-selected' : ''}${dim ? ' is-dim' : ''}${scanning ? ' is-scanning' : ''}${open ? ' is-open' : ''}`}
       style={{ left: x, top: y, width: EOC_COL.w, height: EOC_COL.h }}
       aria-pressed={selected}
       aria-label={`${eoc.title}, ${eoc.status === 'active' ? 'active' : 'closed'} episode of care${waiting ? `, ${waiting} needs you` : ''}. Show touchpoints`}
@@ -325,10 +330,10 @@ function EOCNode({ eoc, x, y, selected, scanning, onSelect, onOpen }: { eoc: EOC
         </span>
       </span>
     </button>
-    {/* Opens the episode's record page. Shows on hover, focus and when selected. */}
+    {/* Opens the episode's cards beside it. Shows on hover, focus and when selected. */}
     <button
       type="button"
-      className={`pt-node-open${selected ? ' is-visible' : ''}`}
+      className={`pt-node-open${selected || open ? ' is-visible' : ''}`}
       style={{ left: x + EOC_COL.w - 14, top: y - 12 }}
       aria-label={`Open ${eoc.title}`}
       title="Open"
@@ -417,8 +422,8 @@ interface CanvasProps {
   generating?: boolean;
   /** Width covered on the right by Cara's panel: fit and pan keep clear of it. */
   rightInset?: number;
-  /** A touchpoint's detail cards, shown beside it; the view focuses them. */
-  detail?: { key: string; tpId: string; title: string; node: ReactNode } | null;
+  /** A record's cards, shown beside the card they belong to; the view focuses them. */
+  detail?: { key: string; at: DetailAt; title: string; node: ReactNode } | null;
   /** Back to the overview. */
   onCloseDetail?: () => void;
 }
@@ -438,9 +443,34 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
 
   const selected = patient.eocs.find((e) => e.id === selectedId) ?? null;
   const L = layout(patient, selected, ghost);
-  // The open touchpoint's detail frame: level with it, to the right of the column.
-  const detailTp = detail ? L.touchpoints.find((t) => t.tp.id === detail.tpId) ?? null : null;
-  const frameY = detailTp ? Math.max(0, detailTp.y - 24) : 0;
+  // The open detail frame: level with the card it belongs to, to the right of that card's column.
+  const at = detail?.at ?? null;
+  const detailTp = at?.kind === 'tp' ? L.touchpoints.find((t) => t.tp.id === at.id) ?? null : null;
+  const detailEoc = at?.kind === 'eoc' ? L.eocs.find((e) => e.eoc.id === at.id) ?? null : null;
+  const frame = (() => {
+    if (detailTp) {
+      const sx = TP_COL.x + TP_COL.w, sy = detailTp.y + TP_COL.h / 2;
+      return { x: DETAIL.x, y: detailTp.y - 24, sx, sy, d: `M${sx},${sy} H${DETAIL.x}` };
+    }
+    if (detailEoc) {
+      const sx = EOC_COL.x + EOC_COL.w, sy = detailEoc.y + EOC_COL.h / 2;
+      return { x: DETAIL_NEAR, y: detailEoc.y - 24, sx, sy, d: `M${sx},${sy} H${DETAIL_NEAR}` };
+    }
+    if (at?.kind === 'summary') {
+      // From the summary's header, over the top of the episodes.
+      const sx = SUMMARY.x + SUMMARY.w, sy = L.summaryY + 28;
+      if (!L.eocs.length) return { x: DETAIL_NEAR, y: sy - 24, sx, sy, d: `M${sx},${sy} H${DETAIL_NEAR}` };
+      const top = Math.min(...L.eocs.map((e) => e.y)) - 36;
+      const bx = sx + 16, r = 10;
+      const d = top < sy - r * 2
+        ? `M${sx},${sy} H${bx - r} Q${bx},${sy} ${bx},${sy - r} V${top + r} Q${bx},${top} ${bx + r},${top} H${DETAIL_NEAR}`
+        : `M${sx},${sy} H${DETAIL_NEAR}`;
+      const y = top < sy - r * 2 ? top : sy;
+      return { x: DETAIL_NEAR, y: y - 24, sx, sy, d };
+    }
+    return null;
+  })();
+  const frameY = frame?.y ?? 0;
   const [frameH, setFrameH] = useState(640);
   const frameRo = useRef<ResizeObserver | null>(null);
   const frameRef = useCallback((el: HTMLDivElement | null) => {
@@ -449,8 +479,8 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
     frameRo.current = new ResizeObserver(() => setFrameH(el.offsetHeight));
     frameRo.current.observe(el);
   }, []);
-  const W = detailTp ? DETAIL.x + DETAIL.w : L.width;
-  const H = detailTp ? Math.max(L.height, frameY + frameH) : L.height;
+  const W = frame ? Math.max(L.width, frame.x + DETAIL.w) : L.width;
+  const H = frame ? Math.max(L.height, frameY + frameH) : L.height;
   /** The part of the viewport not under Cara's panel. */
   const room = Math.max(320, size.w - rightInset);
 
@@ -496,13 +526,13 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
   // A touchpoint opened: glide to its detail cards. Closed: glide back to the overview.
   const shown = useRef<string | null>(null);
   useEffect(() => {
-    const key = detailTp ? detail!.key : null;
+    const key = frame ? detail!.key : null;
     if (key === shown.current) return;
     const was = shown.current;
     shown.current = key;
     if (key) {
       const k = Math.max(MIN_K, Math.min(1, (room - PAD * 2) / (DETAIL.w + FOCUS_LEAD)));
-      setView({ k, x: PAD - (DETAIL.x - FOCUS_LEAD) * k, y: PAD - frameY * k });
+      setView({ k, x: PAD - (frame!.x - FOCUS_LEAD) * k, y: PAD - frameY * k });
     } else if (was) {
       // Fit to the overview without the frame.
       const k = Math.max(MIN_K, Math.min(1, (room - PAD * 2) / L.width, (size.h - PAD * 2) / L.height));
@@ -577,7 +607,7 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
         e.currentTarget.classList.remove('is-panning');
       }}
     >
-      <div className={`pt-world${glide ? ' is-glide' : ''}${detailTp ? ' has-detail' : ''}`} style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+      <div className={`pt-world${glide ? ' is-glide' : ''}${frame ? ' has-detail' : ''}`} style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="pt-links" width={W} height={H} aria-hidden="true">
           <defs>
             {/* Cara's colours, along the canvas: her thread lines use them. */}
@@ -588,10 +618,10 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
               <stop offset="1" stopColor="#ff5f7a" />
             </linearGradient>
           </defs>
-          {detailTp && (
+          {frame && (
             <>
-              <path key={`d${detail!.key}`} d={`M${TP_COL.x + TP_COL.w},${detailTp.y + TP_COL.h / 2} H${DETAIL.x}`} className="pt-link is-active pt-link--enter pt-link--detail" />
-              <circle className="pt-handle" cx={TP_COL.x + TP_COL.w} cy={detailTp.y + TP_COL.h / 2} r={4} />
+              <path key={`d${detail!.key}`} d={frame.d} className="pt-link is-active pt-link--enter pt-link--detail" />
+              <circle className="pt-handle" cx={frame.sx} cy={frame.sy} r={4} />
             </>
           )}
           <path d={summaryLink} className={`pt-link is-active${thread?.kind === 'summary' ? ' pt-link--thread' : ''}`} />
@@ -619,10 +649,10 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
         {orbPath && <span key={orbPath} className="pt-cara-orb" style={{ offsetPath: `path('${orbPath}')` }} aria-hidden="true" />}
 
         <PatientNode patient={patient} y={L.patientY} />
-        <SummaryNode patient={patient} doc={profile} y={L.summaryY} scanning={scanId === 'summary'} onOpen={onOpenProfile} />
+        <SummaryNode patient={patient} doc={profile} y={L.summaryY} scanning={scanId === 'summary'} open={at?.kind === 'summary'} onOpen={onOpenProfile} />
 
         {L.eocs.map(({ eoc, x, y }) => (
-          <EOCNode key={eoc.id} eoc={eoc} x={x} y={y} selected={eoc === selected} scanning={scanId === eoc.id} onSelect={() => onSelect(eoc === selected ? null : eoc.id)} onOpen={() => onOpen(eoc.id)} />
+          <EOCNode key={eoc.id} eoc={eoc} x={x} y={y} selected={eoc === selected} open={detailEoc?.eoc === eoc} scanning={scanId === eoc.id} onSelect={() => onSelect(eoc === selected ? null : eoc.id)} onOpen={() => onOpen(eoc.id)} />
         ))}
         {patient.eocs.length === 0 && (
           <div className="pt-node pt-node--placeholder" style={{ left: EOC_COL.x, top: L.eocY, width: EOC_COL.w, height: EOC_COL.h }}>
@@ -637,14 +667,14 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
           ))}
         </div>
 
-        {detailTp && (
-          <div ref={frameRef} key={detail!.key} className="pt-detail" style={{ left: DETAIL.x, top: frameY, width: DETAIL.w }} role="group" aria-label={`${detail!.title} details`}>
+        {frame && (
+          <div ref={frameRef} key={detail!.key} className="pt-detail" style={{ left: frame.x, top: frameY, width: DETAIL.w }} role="group" aria-label={`${detail!.title} details`}>
             {detail!.node}
           </div>
         )}
       </div>
 
-      {detailTp && (
+      {frame && (
         <button type="button" className="pt-canvas-back" onClick={onCloseDetail}>
           <span className="pt-crumb__back" aria-hidden="true">
             <IconArrow dir="up" size={14} />

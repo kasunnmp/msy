@@ -762,10 +762,10 @@ export function RecordView({ patient, record, doc, now, readOnly, onDoc, onUpdat
             Back
           </button>
           <h2 className="pt-record__title">{title}</h2>
-          <span className="pt-record__kind">{tp ? KIND_LABEL[tp.kind] : 'Episode of care'}</span>
+          <span className="pt-record__kind">{isPatient ? 'Patient record' : tp ? KIND_LABEL[tp.kind] : 'Episode of care'}</span>
           <Pill tone={status[0]}>{status[1]}</Pill>
           {readOnly && <span className="pt-chip">View only</span>}
-          <span className="pt-record__where">in {eoc.title}</span>
+          {tp && <span className="pt-record__where">in {eoc.title}</span>}
         </div>
       ) : (
       <div className="pt-record__bar">

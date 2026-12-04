@@ -9,7 +9,6 @@ import { MinionPanel, type CaraCanvas } from './Minion';
 import type { Draft } from './minion';
 import {
   IconCaret,
-  IconChevron,
   IconClose,
   IconExport,
   IconLink,
@@ -266,10 +265,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>('amara');
   /** The episode showing its touchpoints on each patient's canvas ('' or unset: none, the person comes first). */
   const [openEoc, setOpenEoc] = useState<Record<string, string>>({});
-  /** An episode or touchpoint open on its record page (null: the patient canvas). */
-  const [record, setRecord] = useState<RecordRef | null>(null);
-  /** A touchpoint open on the canvas, its detail cards beside it. */
-  const [inline, setInline] = useState<{ eocId: string; tpId: string } | null>(null);
+  /** A record open on the canvas, its cards beside the card it belongs to. */
+  const [inline, setInline] = useState<RecordRef | null>(null);
   /** Record pages keep their layout and edits while the app is open. */
   const [docs, setDocs] = useState<Record<string, RecordDoc>>({});
   const [renaming, setRenaming] = useState(false);
@@ -362,7 +359,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const select = (id: string) => {
     setSelectedId(id);
     setRenaming(false);
-    setRecord(null);
     setInline(null);
   };
 
@@ -408,7 +404,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     const rest = patients.filter((x) => x.id !== p.id);
     setPatients(rest);
     setSelectedId(rest.find(isMine)?.id ?? rest[0]?.id ?? null);
-    setRecord(null);
     setInline(null);
     showToast(`${p.name} moved to Trash`);
   };
@@ -443,17 +438,10 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const updateTp = (pid: string, eid: string, tid: string, patch: Partial<Touchpoint>) =>
     update(pid, (p) => ({ eocs: p.eocs.map((e) => (e.id === eid ? { ...e, touchpoints: e.touchpoints.map((t) => (t.id === tid ? { ...t, ...patch } : t)) } : e)) }));
 
+  /** Every record opens on the canvas: a touchpoint's cards beside its touchpoints, an episode's and the person's beside the episodes. */
   const openRecord = (r: RecordRef | null) => {
-    // Coming back to the canvas, keep the episode that was open.
-    if (r && patient && r.kind !== 'patient') setOpenEoc((o) => ({ ...o, [patient.id]: r.eocId }));
-    // Touchpoints open on the canvas, beside their episode's touchpoints.
-    if (r?.kind === 'tp') {
-      setRecord(null);
-      setInline({ eocId: r.eocId, tpId: r.tpId });
-      return;
-    }
-    if (!r) setInline(null);
-    setRecord(r);
+    if (r && patient) setOpenEoc((o) => ({ ...o, [patient.id]: r.kind === 'tp' ? r.eocId : '' }));
+    setInline(r);
   };
   /** What Cara does on the open patient's canvas. */
   const cara: CaraCanvas = {
@@ -490,23 +478,19 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     const tp = eoc.touchpoints.find((t) => t.id === record.tpId);
     return tp ? tpDoc(patient, eoc, tp) : undefined;
   };
-  const recordDoc = docFor(record);
-  const inlineRef: RecordRef | null = inline ? { kind: 'tp', ...inline } : null;
-  const inlineDoc = record ? undefined : docFor(inlineRef);
+  const inlineRef = inline;
+  const inlineDoc = docFor(inlineRef);
   useEffect(() => {
-    const add = [recordDoc, inlineDoc].filter((d): d is RecordDoc => !!d && !docs[d.key]);
-    if (add.length) setDocs((d) => ({ ...d, ...Object.fromEntries(add.map((x) => [x.key, x])) }));
-  }, [recordDoc, inlineDoc, docs]);
+    if (inlineDoc && !docs[inlineDoc.key]) setDocs((d) => ({ ...d, [inlineDoc.key]: inlineDoc }));
+  }, [inlineDoc, docs]);
+  const inlineTitle = !patient || !inline ? '' : inline.kind === 'patient' ? patient.name : inline.kind === 'eoc' ? patient.eocs.find((e) => e.id === inline.eocId)?.title ?? '' : patient.eocs.find((e) => e.id === inline.eocId)?.touchpoints.find((t) => t.id === inline.tpId)?.title ?? '';
 
   const cardRefreshing = patient ? !!refreshing[patient.id] : false;
-  /** A record page has the whole window: the patients list is hidden. */
-  const focused = !!(patient && record && recordDoc);
 
   return (
     <div className="pt-shell" ref={shell}>
-    <div className={`pt-app${focused ? ' is-focused' : ''}`}>
+    <div className="pt-app">
       {/* ---------------- sidebar ---------------- */}
-      {!focused && (
       <aside className="pt-sidebar" aria-label="Patients">
         <div className="pt-sidebar__glass" aria-hidden="true" />
         <div className="pt-sidebar__drag" {...dragHandlers}>
@@ -550,7 +534,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
           </span>
         </button>
       </aside>
-      )}
 
       {/* ---------------- card ---------------- */}
       <div className="pt-main">
@@ -571,19 +554,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         ) : (
           <>
             <header className="pt-header" {...dragHandlers}>
-              {focused && (
-                <div className="pt-header__nav">
-                  <div className="pt-traffic pt-traffic--inline">
-                    <button type="button" className="pt-traffic__light pt-traffic__light--close" aria-label="Close Patients" onClick={onClose} />
-                    <span className="pt-traffic__light pt-traffic__light--min" aria-hidden="true" />
-                    <span className="pt-traffic__light pt-traffic__light--max" aria-hidden="true" />
-                  </div>
-                  <button type="button" className="pt-back" onClick={() => openRecord(null)} aria-label="Back to patients">
-                    <IconChevron size={18} style={{ transform: 'rotate(90deg)' }} />
-                    Patients
-                  </button>
-                </div>
-              )}
               <div className="pt-header__top">
                 <div className="pt-header__info">
                   <div className="pt-title-row">
@@ -647,20 +617,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
               </div>
             </header>
 
-            {record && recordDoc ? (
-              <RecordView
-                patient={patient}
-                record={record}
-                doc={recordDoc}
-                now={now}
-                readOnly={!owned}
-                onDoc={(fn) => setDocs((d) => ({ ...d, [recordDoc.key]: fn(d[recordDoc.key] ?? recordDoc) }))}
-                onUpdateEoc={(eid, patch) => updateEoc(patient.id, eid, patch)}
-                onUpdateTp={(eid, tid, patch) => updateTp(patient.id, eid, tid, patch)}
-                onUpdatePatient={(patch) => update(patient.id, () => patch)}
-                onOpen={openRecord}
-              />
-            ) : (
               <PatientCanvas
                 patient={patient}
                 profile={docs[recordKey(patient.id, { kind: 'patient' })] ?? patientDoc(patient)}
@@ -682,8 +638,8 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                   inline && inlineDoc && inlineRef
                     ? {
                         key: inlineDoc.key,
-                        tpId: inline.tpId,
-                        title: patient.eocs.find((e) => e.id === inline.eocId)?.touchpoints.find((t) => t.id === inline.tpId)?.title ?? '',
+                        at: inline.kind === 'patient' ? { kind: 'summary' } : inline.kind === 'eoc' ? { kind: 'eoc', id: inline.eocId } : { kind: 'tp', id: inline.tpId },
+                        title: inlineTitle,
                         node: (
                           <RecordView
                             variant="canvas"
@@ -704,7 +660,6 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                     : null
                 }
               />
-            )}
           </>
         )}
       </div>
@@ -734,7 +689,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         />
       )}
     </div>
-      {minionOpen && !focused && (
+      {minionOpen && (
         <MinionPanel
           key={patient?.id ?? 'none'}
           patient={patient}

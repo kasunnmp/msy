@@ -54,7 +54,10 @@ describe('Patients app', () => {
     expect(within(billing).getByText('$1,660')).toBeInTheDocument();
     expect(within(billing).getByText('Echocardiogram')).toBeInTheDocument();
     expect(within(within(board).getByRole('region', { name: 'Covers' })).getByText('No. 2948 61027 1')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Patient cards' })).not.toBeInTheDocument();
+    // On the canvas, beside the summary: the patients list stays.
+    expect(screen.getByRole('group', { name: 'Amara Perera details' })).toContainElement(board);
+    expect(screen.getByRole('region', { name: 'Person summary' })).toHaveClass('is-open');
+    expect(nav()).toBeInTheDocument();
 
     // Episodes and touchpoints open from here too.
     await user.click(within(within(board).getByRole('region', { name: 'Episodes of care' })).getByRole('button', { name: 'Open HbA1c' }));
@@ -76,7 +79,7 @@ describe('Patients app', () => {
     await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(within(screen.getByRole('region', { name: 'Activity log' })).getByText('Edited contact details')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Back to patients' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
     const summary = within(screen.getByRole('region', { name: 'Person summary' }));
     expect(summary.getByRole('button', { name: /^Contact: 0499 000 111/ })).toBeInTheDocument();
     expect(summary.getByRole('button', { name: /^Notes: 4 notes · Daughter visiting at 3pm/ })).toBeInTheDocument();
@@ -314,7 +317,7 @@ describe('Patients app', () => {
     await user.click(within(screen.getByRole('region', { name: 'Episode of care' })).getByRole('button', { name: 'Open Type 2 diabetes' }));
     expect(screen.getByRole('region', { name: 'Type 2 diabetes sections' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
     await user.dblClick(eoc(/^Hypertension/));
     expect(screen.getByRole('region', { name: 'Hypertension sections' })).toBeInTheDocument();
   });
@@ -368,7 +371,7 @@ describe('Patients app', () => {
     await user.click(screen.getByRole('button', { name: 'Hide Medications' }));
     expect(screen.queryByRole('region', { name: 'Medications' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
     await user.click(screen.getByRole('button', { name: 'Open Type 2 diabetes' }));
     expect(screen.queryByRole('region', { name: 'Medications' })).not.toBeInTheDocument();
 
@@ -403,16 +406,22 @@ describe('Patients app', () => {
     expect(screen.queryByRole('button', { name: '+ New touchpoint' })).not.toBeInTheDocument();
   });
 
-  it('a record page hides the patients list; Back returns to it', async () => {
+  it('every record opens on the canvas, beside its card; there is no separate page', async () => {
     const { user, onClose } = setup();
     await user.click(screen.getByRole('button', { name: 'Open Type 2 diabetes' }));
-    expect(screen.queryByRole('navigation', { name: 'Patient cards' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back to patients' }));
+    const canvas = screen.getByRole('region', { name: 'Amara Perera canvas' });
+    expect(within(canvas).getByRole('group', { name: 'Type 2 diabetes details' })).toBeInTheDocument();
     expect(nav()).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Amara Perera canvas' })).toBeInTheDocument();
-    // Coming back keeps the episode that was open. The window can still be closed from a record page.
-    expect(screen.getByRole('button', { name: /^Type 2 diabetes/ })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'Lab result: HbA1c. Open' }));
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+    expect(eoc(/^Type 2 diabetes/)).toHaveClass('is-open');
+
+    // Full record opens the person's cards there too, in place of the episode's.
+    await user.click(screen.getByRole('button', { name: 'Full record' }));
+    expect(within(canvas).getByRole('group', { name: 'Amara Perera details' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Type 2 diabetes details' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
+    expect(screen.queryByRole('group', { name: /details$/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close Patients' }));
     expect(onClose).toHaveBeenCalled();
   });
