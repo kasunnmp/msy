@@ -2564,3 +2564,361 @@ button.pt-crumb:hover {
   display: inline-grid;
   transform: rotate(45deg);
 }
+
+/* ================= Cara at work: glow, drafts and new cards ================= */
+
+@property --pt-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Cara's colours, from her avatar. */
+.pt-app,
+.pt-minion-panel {
+  --pt-cara: conic-gradient(from var(--pt-angle), #ff5f7a, #ff9a5f, #ffd25f, #5fd3a5, #5f8bff, #b45fff, #ff5f7a);
+}
+
+/* A card Cara is reading, or her draft: a turning rainbow edge with a soft glow behind it. */
+.pt-node.is-scanning::before,
+.pt-node.is-ghost::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 14px;
+  pointer-events: none;
+  background: var(--pt-cara);
+  animation: pt-turn 1.8s linear infinite;
+}
+
+/* The edge: the gradient, masked to a 2px ring. */
+.pt-node.is-scanning::before,
+.pt-node.is-ghost::before {
+  z-index: 1;
+  padding: 2px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* The glow around it, drifting through Cara's colours. */
+.pt-node.is-scanning,
+.pt-node.is-ghost {
+  z-index: 2;
+  border-color: transparent;
+}
+
+.pt-node.is-scanning {
+  transform: scale(1.015);
+  transition: transform 220ms var(--pt-ease), opacity 200ms ease;
+  animation: pt-halo 1.8s ease-in-out infinite;
+}
+
+@keyframes pt-halo {
+  0%,
+  100% {
+    box-shadow: 0 0 18px 3px rgba(180, 95, 255, 0.35), 0 0 42px 10px rgba(95, 139, 255, 0.18);
+  }
+  33% {
+    box-shadow: 0 0 18px 3px rgba(95, 139, 255, 0.38), 0 0 42px 10px rgba(95, 211, 165, 0.18);
+  }
+  66% {
+    box-shadow: 0 0 18px 3px rgba(255, 95, 122, 0.32), 0 0 42px 10px rgba(255, 154, 95, 0.18);
+  }
+}
+
+@keyframes pt-turn {
+  to {
+    --pt-angle: 360deg;
+  }
+}
+
+/* The draft: a light shimmer passes over it while Cara writes. */
+.pt-node.is-ghost {
+  background:
+    linear-gradient(105deg, transparent 35%, rgba(180, 95, 255, 0.1) 50%, transparent 65%) 0 0 / 250% 100%,
+    #fff;
+  cursor: default;
+  animation: pt-node-in 320ms var(--pt-ease) both, pt-shimmer 1.4s linear infinite, pt-halo 1.8s ease-in-out infinite;
+}
+
+.pt-node.is-ghost .pt-node__title,
+.pt-node.is-ghost .pt-node__desc,
+.pt-node.is-ghost .pt-node__footer {
+  animation: pt-type-in 600ms var(--pt-ease) both;
+}
+
+.pt-node.is-ghost .pt-node__desc {
+  animation-delay: 150ms;
+}
+
+.pt-node.is-ghost .pt-node__footer {
+  animation-delay: 300ms;
+}
+
+@keyframes pt-shimmer {
+  from {
+    background-position: 120% 0, 0 0;
+  }
+  to {
+    background-position: -120% 0, 0 0;
+  }
+}
+
+@keyframes pt-type-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(3px);
+  }
+}
+
+.pt-badge--cara {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(90deg, #b45fff, #5f8bff);
+}
+
+/* Added: the card lands, then its glow fades. */
+.pt-node.is-new {
+  z-index: 2;
+  animation: pt-land 2.6s var(--pt-ease) both;
+}
+
+@keyframes pt-land {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 2px rgba(180, 95, 255, 0.7), 0 0 34px 8px rgba(95, 139, 255, 0.45);
+  }
+  12% {
+    transform: scale(1.02);
+  }
+  25% {
+    transform: scale(1);
+    box-shadow: 0 0 0 2px rgba(180, 95, 255, 0.6), 0 0 30px 6px rgba(95, 139, 255, 0.4);
+  }
+  100% {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.03);
+  }
+}
+
+/* The draft's connector: a travelling dash in Cara's colours. */
+.pt-link.pt-link--cara {
+  stroke: #9b7bff;
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+  stroke-dashoffset: 0;
+  animation: pt-march 0.8s linear infinite;
+}
+
+@keyframes pt-march {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+.pt-link.pt-link--new {
+  animation: pt-draw 420ms var(--pt-ease) forwards, pt-link-fade 2.6s ease both;
+}
+
+@keyframes pt-link-fade {
+  0%,
+  30% {
+    stroke: #9b7bff;
+    stroke-width: 2;
+  }
+}
+
+/* ---------------- Cara's chat ---------------- */
+
+.pt-minion-panel__header {
+  align-items: center;
+}
+
+.pt-minion-panel__header .pt-minion-panel__orb {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pt-cara);
+}
+
+.pt-minion-panel__header .pt-minion-panel__orb.is-busy {
+  animation: pt-turn 1.2s linear infinite, pt-breathe 1.2s ease-in-out infinite;
+}
+
+@keyframes pt-breathe {
+  50% {
+    box-shadow: 0 0 12px 3px rgba(180, 95, 255, 0.45);
+  }
+}
+
+.pt-cara-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border-bottom-left-radius: 4px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.7);
+  background: #fff;
+  box-shadow: var(--shadow-xs);
+}
+
+.pt-cara-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: pt-type-in 300ms var(--pt-ease) both;
+}
+
+.pt-cara-step__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pt-cara);
+  animation: pt-turn 1s linear infinite;
+}
+
+.pt-cara-step__mark::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.pt-cara-step.is-done {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.pt-cara-step.is-done .pt-cara-step__mark {
+  color: #fff;
+  background: var(--pt-good);
+  animation: none;
+}
+
+.pt-cara-step.is-done .pt-cara-step__mark::after {
+  display: none;
+}
+
+.pt-cara-draft {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff;
+  animation: pt-type-in 360ms var(--pt-ease) both;
+}
+
+.pt-cara-draft.is-pending::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: var(--pt-cara);
+  animation: pt-turn 2.4s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.pt-cara-draft.is-added,
+.pt-cara-draft.is-cancelled {
+  box-shadow: var(--shadow-xs);
+}
+
+.pt-cara-draft.is-cancelled {
+  opacity: 0.55;
+}
+
+.pt-cara-draft__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8a5cf0;
+}
+
+.pt-cara-draft.is-added .pt-cara-draft__label {
+  color: var(--pt-good);
+}
+
+.pt-cara-draft.is-cancelled .pt-cara-draft__label {
+  color: var(--pt-faint);
+}
+
+.pt-cara-draft__title {
+  font-size: 15px;
+}
+
+.pt-cara-draft__detail {
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.pt-cara-draft__meta {
+  font-size: 12px;
+  color: var(--pt-faint);
+}
+
+.pt-cara-draft__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pt-cara-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+
+.pt-cara-chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  color: #5b3fd1;
+  background: rgba(139, 92, 246, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.2);
+  cursor: pointer;
+  animation: pt-type-in 300ms var(--pt-ease) both;
+  transition: background-color 120ms ease;
+}
+
+.pt-cara-chip:hover {
+  background: rgba(139, 92, 246, 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-node.is-scanning::before,
+  .pt-node.is-ghost::before,
+  .pt-node.is-scanning,
+  .pt-node.is-ghost,
+  .pt-node.is-new,
+  .pt-link--cara,
+  .pt-cara-step__mark,
+  .pt-minion-panel__orb.is-busy,
+  .pt-cara-draft.is-pending::before {
+    animation: none;
+  }
+}

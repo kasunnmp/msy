@@ -1,10 +1,12 @@
 import './patients.css';
-import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useNow } from '../../components/useNow';
 import { PatientCanvas } from './Canvas';
 import { isMine, refreshedLabel, seedPatients, SPECIALTY_LABEL, type EOC, type Patient, type Tag, type Touchpoint, emptyProfile } from './data';
 import { eocDoc, patientDoc, recordKey, tpDoc, type RecordDoc, type RecordRef } from './records';
 import { RecordView } from './RecordView';
+import { MinionPanel, type CaraCanvas } from './Minion';
+import type { Draft } from './minion';
 import {
   IconCaret,
   IconChevron,
@@ -16,7 +18,6 @@ import {
   IconPlus,
   IconRefresh,
   IconSearch,
-  IconSend,
   IconUnpin,
 } from './icons';
 import { MenuButton } from './Menu';
@@ -256,92 +257,6 @@ function ShareDialog({ patient, onClose, onCopy }: { patient: Patient; onClose: 
 
 /* ------------------------------------------------------------------ */
 
-interface ChatMessage {
-  id: number;
-  from: 'me' | 'minion';
-  text: string;
-  done?: boolean;
-}
-
-/** A canned answer from what is on the canvas. */
-function minionAnswer(p: Patient) {
-  const first = p.name.split(' ')[0];
-  const waiting = p.eocs.flatMap((e) => e.touchpoints.filter((t) => t.status === 'review').map((t) => `${t.title} (${e.title})`));
-  if (!waiting.length) return `I checked ${first}’s episodes of care. Nothing needs you right now.`;
-  return `I checked ${first}’s ${p.eocs.length} episodes of care. ${waiting.length === 1 ? 'One result needs' : `${waiting.length} results need`} you: ${waiting.join('; ')}.`;
-}
-
-/** The chat panel's width, and its gap from the window. */
-const PANEL_W = 340;
-const PANEL_GAP = 12;
-
-/**
- * Cara slides out from behind the window's right edge, full height. Near the
- * screen edge it stays on screen and sits over the window instead.
- */
-function MinionPanel({ patient, onClose, shell }: { patient: Patient | null; onClose: () => void; shell: React.RefObject<HTMLDivElement> }) {
-  const [left, setLeft] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const r = shell.current?.getBoundingClientRect();
-    const width = r?.width ?? 0;
-    const room = window.innerWidth - (r?.right ?? 0);
-    // Beside the window when it fits, else as far right as the screen allows.
-    const next = room >= PANEL_W + PANEL_GAP * 2 ? width + PANEL_GAP : Math.max(0, width - (PANEL_W + PANEL_GAP - room));
-    if (next !== left) setLeft(next);
-  });
-  const over = left !== null && left < (shell.current?.getBoundingClientRect().width ?? 0);
-  const first = patient?.name.split(' ')[0];
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 0, from: 'minion', text: first ? `Hi, I’m Cara, the Care Minion. Ask me about ${first}’s episodes of care, results or medications.` : 'Hi, I’m Cara, the Care Minion.' },
-  ]);
-  const [draft, setDraft] = useState('');
-  const send = () => {
-    const text = draft.trim();
-    if (!text) return;
-    setDraft('');
-    setMessages((m) => [
-      ...m,
-      { id: m.length, from: 'me', text },
-      {
-        id: m.length + 1,
-        from: 'minion',
-        done: true,
-        text: first ? minionAnswer(patient!) : 'Open a patient and I’ll look at it for you.',
-      },
-    ]);
-  };
-  return (
-    <div className={`pt-minion-panel${over ? ' is-over' : ''}`} role="dialog" aria-label="Care Minion chat" style={{ left: left ?? '100%', width: PANEL_W }} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <header className="pt-minion-panel__header">
-        <strong>Cara</strong>
-        <span>Care Minion</span>
-        <button type="button" className="pt-icon-btn" aria-label="Close chat" onClick={onClose}>
-          <IconClose size={16} />
-        </button>
-      </header>
-      <ol className="pt-minion-panel__messages" aria-live="polite">
-        {messages.map((m) => (
-          <li key={m.id} className={`pt-bubble pt-bubble--${m.from}${m.done ? ' is-done' : ''}`}>
-            {m.done && <span className="pt-bubble__done">Done</span>}
-            {m.text}
-          </li>
-        ))}
-      </ol>
-      <form
-        className="pt-minion-panel__input"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <input aria-label="Message Cara" placeholder="Ask Cara…" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button type="submit" className="pt-send" aria-label="Send" disabled={!draft.trim()}>
-          <IconSend size={16} />
-        </button>
-      </form>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 
@@ -359,6 +274,12 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const [autoRefresh, setAutoRefresh] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<Dialog>(null);
   const [minionOpen, setMinionOpen] = useState(false);
+  /** Cara on the canvas: the card she is reading, her draft, and the touchpoint she just added. */
+  const [caraScan, setCaraScan] = useState<string | null>(null);
+  const [caraGhost, setCaraGhost] = useState<Draft | null>(null);
+  const [caraGlow, setCaraGlow] = useState<string | null>(null);
+  /** How much of the window Cara's panel covers on a small screen. */
+  const [panelCover, setPanelCover] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [refresh, setRefresh] = useState<Record<string, number>>({});
   const [refreshing, setRefreshing] = useState<Record<string, true>>({});
@@ -522,6 +443,23 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
     if (r && patient && r.kind !== 'patient') setOpenEoc((o) => ({ ...o, [patient.id]: r.eocId }));
     setRecord(r);
   };
+  /** What Cara does on the open patient's canvas. */
+  const cara: CaraCanvas = {
+    scan: setCaraScan,
+    select: (id) => patient && setOpenEoc((o) => ({ ...o, [patient.id]: id ?? '' })),
+    ghost: setCaraGhost,
+    add: (d) => {
+      if (!patient) return;
+      const eoc = patient.eocs.find((x) => x.id === d.eocId);
+      if (!eoc) return;
+      updateEoc(patient.id, eoc.id, { touchpoints: [...eoc.touchpoints, d.tp] });
+      setOpenEoc((o) => ({ ...o, [patient.id]: eoc.id }));
+      setCaraGlow(d.tp.id);
+      later(() => setCaraGlow((g) => (g === d.tp.id ? null : g)), 2600);
+    },
+    open: (r) => openRecord(r),
+  };
+
 
   /** The open record's page: kept once made, so its layout and edits stay. */
   const recordDoc = (() => {
@@ -710,6 +648,10 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                 onOpen={(eid, tid) => openRecord(tid ? { kind: 'tp', eocId: eid, tpId: tid } : { kind: 'eoc', eocId: eid })}
                 onOpenProfile={(focus) => openRecord({ kind: 'patient', focus })}
                 busy={cardRefreshing}
+                scanId={minionOpen ? caraScan : null}
+                ghost={minionOpen ? caraGhost : null}
+                glowId={caraGlow}
+                rightInset={minionOpen ? panelCover : 0}
               />
             )}
           </>
@@ -741,7 +683,17 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
         />
       )}
     </div>
-      {minionOpen && !focused && <MinionPanel patient={patient} shell={shell} onClose={() => setMinionOpen(false)} />}
+      {minionOpen && !focused && (
+        <MinionPanel
+          key={patient?.id ?? 'none'}
+          patient={patient}
+          readOnly={!owned}
+          canvas={cara}
+          shell={shell}
+          onCover={setPanelCover}
+          onClose={() => setMinionOpen(false)}
+        />
+      )}
     </div>
   );
 }

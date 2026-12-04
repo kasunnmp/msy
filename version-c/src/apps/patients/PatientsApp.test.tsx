@@ -397,14 +397,65 @@ describe('Patients app', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('the Care Minion chat opens from the bottom left and answers', async () => {
+  it('the Care Minion chat answers questions', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: /Cara, Care Minion/ }));
     const chat = screen.getByRole('dialog', { name: 'Care Minion chat' });
     await user.type(within(chat).getByRole('textbox', { name: 'Message Cara' }), 'How is Amara?{Enter}');
-    expect(within(chat).getByText('Done')).toBeInTheDocument();
+    expect(await within(chat).findByText('Done')).toBeInTheDocument();
     expect(within(chat).getByText(/Troponin \(repeat\).*HbA1c/)).toBeInTheDocument();
   });
+
+  it('Cara reads the episodes, drafts a touchpoint on the canvas, and adds it when you confirm', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /Cara, Care Minion/ }));
+    const chat = within(screen.getByRole('dialog', { name: 'Care Minion chat' }));
+    const chips = within(chat.getByRole('group', { name: 'Try asking' }));
+    expect(chips.getByRole('button', { name: 'Book a follow-up for the chest pain admission' })).toBeInTheDocument();
+    await user.click(chips.getByRole('button', { name: 'Call Amara about the HbA1c result' }));
+
+    // She reads the person summary, then each episode, and the card she reads glows.
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Person summary' })).toHaveClass('is-scanning'));
+    expect(chat.getByRole('textbox', { name: 'Message Cara' })).toHaveAttribute('placeholder', 'Cara is working…');
+    await waitFor(() => expect(eoc(/^Chest pain admission/)).toHaveClass('is-scanning'), SLOW);
+    expect(await chat.findByText('Type 2 diabetes: 1 needs review', {}, SLOW)).toBeInTheDocument();
+
+    // The draft glows at the end of the episode's touchpoints, and waits in the chat.
+    const draft = await chat.findByRole('listitem', { name: 'Draft touchpoint: Follow-up call' }, { timeout: 5000 });
+    expect(screen.getByRole('button', { name: 'Draft by Cara: Follow-up call' })).toHaveClass('is-ghost');
+    expect(eoc(/^Type 2 diabetes/)).toHaveAttribute('aria-pressed', 'true');
+    expect(within(draft).getByText('HbA1c result').tagName).toBe('MARK');
+    expect(within(draft).getByText('Phone call · Tomorrow · 10:00 · Type 2 diabetes')).toBeInTheDocument();
+
+    await user.click(within(draft).getByRole('button', { name: 'Add touchpoint' }));
+    const added = screen.getByRole('button', { name: 'Phone call: Follow-up call. Open' });
+    expect(added).toHaveClass('is-new');
+    expect(screen.queryByRole('button', { name: /^Draft by Cara/ })).not.toBeInTheDocument();
+    expect(within(eoc(/^Type 2 diabetes/)).getByText('5')).toBeInTheDocument();
+    expect(chat.getByText('Added Follow-up call to Type 2 diabetes. It’s scheduled for tomorrow · 10:00.')).toBeInTheDocument();
+
+    // It opens like any touchpoint.
+    await user.click(within(draft).getByRole('button', { name: /^Open/ }));
+    expect(screen.getByRole('region', { name: 'Follow-up call sections' })).toBeInTheDocument();
+  }, 10000);
+
+  it('Cara’s draft can be cancelled, and she will not add to a shared card', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /Cara, Care Minion/ }));
+    let chat = within(screen.getByRole('dialog', { name: 'Care Minion chat' }));
+    await user.type(chat.getByRole('textbox', { name: 'Message Cara' }), 'Order a repeat kidney function test next week{Enter}');
+    const draft = await chat.findByRole('listitem', { name: 'Draft touchpoint: Repeat Kidney function' }, { timeout: 5000 });
+    expect(within(draft).getByText('Lab result · Next week · Hypertension')).toBeInTheDocument();
+    await user.click(within(draft).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: /^Draft by Cara/ })).not.toBeInTheDocument();
+    expect(chat.getByText('Okay, I didn’t add it.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lab result: Repeat Kidney function. Open' })).not.toBeInTheDocument();
+
+    await user.click(within(nav()).getByRole('button', { name: /^Oliver Grant/ }));
+    chat = within(screen.getByRole('dialog', { name: 'Care Minion chat' }));
+    await user.type(chat.getByRole('textbox', { name: 'Message Cara' }), 'Book a physio review{Enter}');
+    expect(await chat.findByText(/is shared with you, so I can’t add to it/)).toBeInTheDocument();
+  }, 10000);
 
   it('the red light closes the window', async () => {
     const { user, onClose } = setup();
