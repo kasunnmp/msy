@@ -43,16 +43,15 @@ If someone switches back to their own account within 5 minutes of leaving it, fr
 
 ## Patients app
 
-Open **Patients** from the Dock (the red heart). It follows the Reporting app's design: each patient has a **Patient Card**, a dashboard of tiles on a 12-column grid with 64px rows. All patients in it are fictional.
+Open **Patients** from the Dock (the red heart). Each patient opens on a **canvas**. All patients and their details are fictional.
 
-- **Sidebar:** *My patients* and *Shared with me* (shown only when something is shared). Pinned cards come first; hover a row to pin or unpin it; *View all* shows the rest. **+** starts a new, empty card.
-- **Header:** title with Tag dots, a caret menu (Info, Rename, Pin, Share, Auto refresh, Export, Duplicate, Move to Trash) and pin. Click **Refreshed 1m ago** to refresh the whole card. On the right are **Edit**, the care-team avatars (4, then +N; they open Share) and **Export** (PDF, HTML, Markdown, CSV, Print).
-- **Range:** hidden for now; cards show today, compared with yesterday. (The Today/Week/Month data is still in `data.ts`.)
-- **Tiles:** stats with a delta, a red alert tile, line charts (hover or arrow keys for exact values), and a medication list. Hover a tile and its footer becomes a grey pill that refreshes just that tile; its ⋮ menu exports it as PDF, PNG or CSV, with a progress toast you can cancel. A failed tile names which source failed and which loaded; there are also *No data* and *Not connected* tiles, and export is off for all three.
-- **Edit:** shows the grid; each tile's menu has Duplicate and Delete.
-- **Cara, the Care Minion:** the pill at the bottom left opens a chat.
+- **Sidebar:** a search box (name, MRN, location or tag), then every patient in one list, pinned first. Hover a row to pin or unpin it. **+** starts a new, empty card.
+- **Header:** title with Tag dots, a caret menu (Info, Rename, Pin, Share, Auto refresh, Export, Duplicate, Move to Trash) and pin. Click **Refreshed 1m ago** to refresh. On the right are the care-team avatars (4, then +N; they open Share) and **Export** (PDF, HTML, Markdown, CSV, Print).
+- **Canvas:** the patient card (age, highlighted summary, MRN, allergies, care lead), linked to a **Person summary** (contact, billing, covers, notes, scripts and results, contacts and addresses), linked to each **Episode of Care**. Click an episode to show its touchpoints; click it again to hide them. Drag the empty space or scroll to pan; ⌘/Ctrl + scroll or the controls to zoom; Fit shows everything.
+- **Record pages:** a summary line or **Full record** opens the patient's record at that section; an episode's ↗ button (or a double-click) opens the episode; a touchpoint opens itself. Each page is a board of section cards: drag a card by its handle to move it, hide it with ×, bring it back with **+**, and **Tidy up** restores the layout. Edits change the canvas too and are logged in the Activity log. The patients list is hidden on these pages; **Patients** in the header goes back.
+- **Cara, the Care Minion:** the pill at the bottom left opens a chat panel beside the window's right edge (over it when the screen has no room).
 
-Shared cards are read-only: no Edit, Rename, Share or Trash.
+Shared cards are read-only: their record pages are view only, and they cannot be renamed, shared or trashed.
 
 ## Deploy (Vercel)
 
