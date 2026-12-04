@@ -35,6 +35,8 @@ export interface CaraCanvas {
   select: (eocId: string | null) => void;
   /** The draft card, glowing at the end of the episode's touchpoints. */
   ghost: (d: Draft | null) => void;
+  /** Cara is generating: the line she travels animates; it stops when she's done. */
+  working: (on: boolean) => void;
   /** Add the draft as a real touchpoint. */
   add: (d: Draft) => void;
   open: (r: RecordRef) => void;
@@ -43,9 +45,12 @@ export interface CaraCanvas {
 /** The chat panel's width, and its gap from the window. */
 export const PANEL_W = 340;
 const PANEL_GAP = 12;
-/** Time Cara spends on each card she reads. */
-export const SCAN_MS = 480;
-const DRAFT_MS = 700;
+/** Tests run Cara at a quarter of the speed people see. */
+const PACE = (import.meta as { env?: { MODE?: string } }).env?.MODE === 'test' ? 0.25 : 1;
+/** Time Cara spends on each card she reads: the orb travels to it, then it glows. */
+export const SCAN_MS = 1100 * PACE;
+/** Time she spends writing the draft. */
+const DRAFT_MS = 1900 * PACE;
 
 interface Props {
   patient: Patient | null;
@@ -105,6 +110,7 @@ export function MinionPanel({ patient, readOnly, canvas, onClose, shell, onCover
       timers.current.forEach(clearTimeout);
       canvasRef.current.scan(null);
       canvasRef.current.ghost(null);
+      canvasRef.current.working(false);
     },
     [],
   );
@@ -128,6 +134,7 @@ export function MinionPanel({ patient, readOnly, canvas, onClose, shell, onCover
     if (!eoc) return say(`${p.name.split(' ')[0]} has no episodes of care yet, so there is nowhere to add a touchpoint. Open one from a referral first.`);
     const draft: Draft = { eocId: eoc.id, tp: draftTouchpoint(p, eoc, text) };
     setBusy(true);
+    canvasRef.current.working(true);
     canvasRef.current.select(null);
     canvasRef.current.ghost(null);
     const scan = push({ from: 'minion', kind: 'scan', steps: [], finished: false });
@@ -155,6 +162,7 @@ export function MinionPanel({ patient, readOnly, canvas, onClose, shell, onCover
     at(t + SCAN_MS + DRAFT_MS, () => {
       patch(scan, (m) => (m.kind === 'scan' ? { ...m, finished: true, steps: m.steps.map((x) => ({ ...x, done: true })) } : m));
       push({ from: 'minion', kind: 'draft', draft, eocTitle: eoc.title, state: 'pending' });
+      canvasRef.current.working(false);
       setBusy(false);
     });
   };

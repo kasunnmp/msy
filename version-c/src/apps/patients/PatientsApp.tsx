@@ -280,6 +280,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
   const [caraScan, setCaraScan] = useState<string | null>(null);
   const [caraGhost, setCaraGhost] = useState<Draft | null>(null);
   const [caraGlow, setCaraGlow] = useState<string | null>(null);
+  const [caraWorking, setCaraWorking] = useState(false);
   /** How much of the window Cara's panel covers on a small screen. */
   const [panelCover, setPanelCover] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -463,6 +464,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
       setInline(null);
     },
     ghost: setCaraGhost,
+    working: setCaraWorking,
     add: (d) => {
       if (!patient) return;
       const eoc = patient.eocs.find((x) => x.id === d.eocId);
@@ -673,6 +675,7 @@ export function PatientsApp({ dragHandlers, onClose }: Props) {
                 scanId={minionOpen ? caraScan : null}
                 ghost={minionOpen ? caraGhost : null}
                 glowId={caraGlow}
+                generating={minionOpen && caraWorking}
                 rightInset={minionOpen ? panelCover : 0}
                 onCloseDetail={() => setInline(null)}
                 detail={

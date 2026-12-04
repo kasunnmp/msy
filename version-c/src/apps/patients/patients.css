@@ -2576,12 +2576,16 @@ button.pt-crumb:hover {
 /* Cara's colours, from her avatar. */
 .pt-app,
 .pt-minion-panel {
+  /* How long her orb takes to travel a line. */
+  --pt-arrive: 700ms;
   --pt-cara: conic-gradient(from var(--pt-angle), #ff5f7a, #ff9a5f, #ffd25f, #5fd3a5, #5f8bff, #b45fff, #ff5f7a);
 }
 
 /* A card Cara is reading, or her draft: a turning rainbow edge with a soft glow behind it. */
 .pt-node.is-scanning::before,
 .pt-node.is-ghost::before {
+  /* Lights up when Cara's orb arrives. */
+  animation: pt-turn 1.8s linear infinite, pt-ring-in 300ms ease var(--pt-arrive) both !important;
   content: '';
   position: absolute;
   inset: -2px;
@@ -2610,8 +2614,14 @@ button.pt-crumb:hover {
 
 .pt-node.is-scanning {
   transform: scale(1.015);
-  transition: transform 220ms var(--pt-ease), opacity 200ms ease;
-  animation: pt-halo 1.8s ease-in-out infinite;
+  transition: transform 260ms var(--pt-ease) var(--pt-arrive), opacity 200ms ease;
+  animation: pt-halo 1.8s ease-in-out var(--pt-arrive) infinite;
+}
+
+@keyframes pt-ring-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes pt-halo {
@@ -2639,7 +2649,7 @@ button.pt-crumb:hover {
     linear-gradient(105deg, transparent 35%, rgba(180, 95, 255, 0.1) 50%, transparent 65%) 0 0 / 250% 100%,
     #fff;
   cursor: default;
-  animation: pt-node-in 320ms var(--pt-ease) both, pt-shimmer 1.4s linear infinite, pt-halo 1.8s ease-in-out infinite;
+  animation: pt-node-in 360ms var(--pt-ease) var(--pt-arrive) both, pt-shimmer 1.4s linear infinite, pt-halo 1.8s ease-in-out var(--pt-arrive) infinite;
 }
 
 .pt-node.is-ghost .pt-node__title,
@@ -2707,11 +2717,13 @@ button.pt-crumb:hover {
 
 /* The draft's connector: a travelling dash in Cara's colours. */
 .pt-link.pt-link--cara {
-  stroke: #9b7bff;
-  stroke-width: 2;
-  stroke-dasharray: 5 6;
+  stroke: url(#pt-cara-thread);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 7;
   stroke-dashoffset: 0;
-  animation: pt-march 0.8s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(139, 92, 246, 0.55));
+  animation: pt-march 0.9s linear infinite;
 }
 
 @keyframes pt-march {
@@ -2741,8 +2753,8 @@ button.pt-crumb:hover {
 .pt-minion-panel__header .pt-minion-panel__orb {
   flex: none;
   align-self: center;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: var(--pt-cara);
 }
@@ -3043,5 +3055,83 @@ button.pt-crumb:hover {
   .pt-detail,
   .pt-canvas-back {
     animation: none;
+  }
+}
+
+/* ---------------- Cara's orb and thread ---------------- */
+
+.pt-links--thread {
+  z-index: 1;
+}
+
+/* The line the orb is on: drawn in her colours as it travels. */
+.pt-thread {
+  fill: none;
+  stroke: url(#pt-cara-thread);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 3px rgba(139, 92, 246, 0.6));
+  animation: pt-thread-draw var(--pt-arrive) cubic-bezier(0.45, 0, 0.2, 1) forwards;
+}
+
+@keyframes pt-thread-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Once drawn, light beads flow along it. */
+.pt-thread-flow {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.9);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 9;
+  opacity: 0;
+  animation: pt-march 0.9s linear infinite, pt-ring-in 300ms ease var(--pt-arrive) forwards reverse;
+}
+
+.pt-link.pt-link--thread {
+  stroke: transparent;
+}
+
+/* Cara's orb: small, turning through her colours, travelling the line. */
+.pt-cara-orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--pt-cara);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 10px 3px rgba(139, 92, 246, 0.55);
+  offset-rotate: 0deg;
+  offset-distance: 0%;
+  pointer-events: none;
+  animation: pt-orb-travel var(--pt-arrive) cubic-bezier(0.45, 0, 0.2, 1) forwards, pt-turn 1.2s linear infinite, pt-orb-pulse 1.2s ease-in-out var(--pt-arrive) infinite;
+}
+
+@keyframes pt-orb-travel {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes pt-orb-pulse {
+  50% {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 16px 6px rgba(95, 139, 255, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-cara-orb,
+  .pt-thread,
+  .pt-thread-flow {
+    animation: none;
+    offset-distance: 100%;
+    stroke-dashoffset: 0;
   }
 }

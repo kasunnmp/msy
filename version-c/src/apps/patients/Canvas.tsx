@@ -413,6 +413,8 @@ interface CanvasProps {
   scanId?: string | null;
   ghost?: Draft | null;
   glowId?: string | null;
+  /** Cara is generating: an orb travels the line to the card she's on, and that line animates. */
+  generating?: boolean;
   /** Width covered on the right by Cara's panel: fit and pan keep clear of it. */
   rightInset?: number;
   /** A touchpoint's detail cards, shown beside it; the view focuses them. */
@@ -426,7 +428,7 @@ interface CanvasProps {
  * Episode of Care, and the chosen episode's touchpoints. Drag the empty space
  * to pan; scroll to pan, ⌘/Ctrl + scroll or the controls to zoom.
  */
-export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, onOpenProfile, busy, scanId = null, ghost = null, glowId = null, rightInset = 0, detail = null, onCloseDetail }: CanvasProps) {
+export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, onOpenProfile, busy, scanId = null, ghost = null, glowId = null, generating = false, rightInset = 0, detail = null, onCloseDetail }: CanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 988, h: 520 });
   const [view, setView] = useState<View>({ x: PAD, y: PAD, k: 1 });
@@ -540,6 +542,12 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
   const tpLinks = L.sel ? L.touchpoints.map((t) => link(EOC_COL.x + EOC_COL.w, L.sel!.y + EOC_COL.h / 2, EOC_COL.x + EOC_COL.w + BUS, t.x, t.y + TP_COL.h / 2)) : [];
 
   const center = { x: room / 2, y: size.h / 2 };
+
+  // Cara's orb: along the line to the card she is reading, or to her draft.
+  const scanEoc = L.eocs.findIndex((e) => e.eoc.id === scanId);
+  const ghostAt = ghost ? L.touchpoints.findIndex((t) => t.tp.id === ghost.tp.id) : -1;
+  const thread = !generating ? null : ghostAt >= 0 ? { kind: 'tp', i: ghostAt } : scanId === 'summary' ? { kind: 'summary', i: 0 } : scanEoc >= 0 ? { kind: 'eoc', i: scanEoc } : null;
+  const orbPath = !thread ? null : thread.kind === 'tp' ? tpLinks[thread.i] : thread.kind === 'summary' ? summaryLink : eocLinks[thread.i];
   const grid = 16 * view.k;
 
   return (
@@ -571,26 +579,44 @@ export function PatientCanvas({ patient, profile, selectedId, onSelect, onOpen, 
     >
       <div className={`pt-world${glide ? ' is-glide' : ''}${detailTp ? ' has-detail' : ''}`} style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="pt-links" width={W} height={H} aria-hidden="true">
+          <defs>
+            {/* Cara's colours, along the canvas: her thread lines use them. */}
+            <linearGradient id="pt-cara-thread" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="420" y2="0" spreadMethod="reflect">
+              <stop offset="0" stopColor="#b45fff" />
+              <stop offset="0.35" stopColor="#5f8bff" />
+              <stop offset="0.65" stopColor="#5fd3a5" />
+              <stop offset="1" stopColor="#ff5f7a" />
+            </linearGradient>
+          </defs>
           {detailTp && (
             <>
               <path key={`d${detail!.key}`} d={`M${TP_COL.x + TP_COL.w},${detailTp.y + TP_COL.h / 2} H${DETAIL.x}`} className="pt-link is-active pt-link--enter pt-link--detail" />
               <circle className="pt-handle" cx={TP_COL.x + TP_COL.w} cy={detailTp.y + TP_COL.h / 2} r={4} />
             </>
           )}
-          <path d={summaryLink} className="pt-link is-active" />
+          <path d={summaryLink} className={`pt-link is-active${thread?.kind === 'summary' ? ' pt-link--thread' : ''}`} />
           {eocLinks.map((d, i) => (
-            <path key={`e${i}`} d={d} className={`pt-link${L.eocs[i].eoc === selected ? ' is-active' : ''}`} />
+            <path key={`e${i}`} d={d} className={`pt-link${L.eocs[i].eoc === selected ? ' is-active' : ''}${thread?.kind === 'eoc' && thread.i === i ? ' pt-link--thread' : ''}`} />
           ))}
           {tpLinks.map((d, i) => {
             const id = L.touchpoints[i].tp.id;
             const isGhost = ghost?.tp.id === id;
-            return <path key={`t${selected!.id}${id}`} d={d} className={`pt-link is-active pt-link--enter${isGhost ? ' pt-link--cara' : ''}${glowId === id ? ' pt-link--new' : ''}`} />;
+            return <path key={`t${selected!.id}${id}`} d={d} className={`pt-link is-active pt-link--enter${isGhost ? ' pt-link--cara' : ''}${thread?.kind === 'tp' && thread.i === i ? ' pt-link--thread' : ''}${glowId === id ? ' pt-link--new' : ''}`} />;
           })}
           {/* Handles where links leave a card. */}
           <circle className="pt-handle" cx={PATIENT.x + PATIENT.w} cy={L.patientY + PATIENT.h / 2} r={4} />
           {L.eocs.length > 0 && <circle className="pt-handle" cx={SUMMARY.x + SUMMARY.w} cy={L.summaryY + SUMMARY.h / 2} r={4} />}
           {L.sel && tpLinks.length > 0 && <circle className="pt-handle" cx={EOC_COL.x + EOC_COL.w} cy={L.sel.y + EOC_COL.h / 2} r={4} />}
         </svg>
+
+        {/* The thread draws along the line as the orb travels it. */}
+        {orbPath && (
+          <svg className="pt-links pt-links--thread" width={W} height={H} aria-hidden="true">
+            <path key={`g${orbPath}`} d={orbPath} pathLength={1} className="pt-thread" />
+            <path key={`f${orbPath}`} d={orbPath} className="pt-thread-flow" />
+          </svg>
+        )}
+        {orbPath && <span key={orbPath} className="pt-cara-orb" style={{ offsetPath: `path('${orbPath}')` }} aria-hidden="true" />}
 
         <PatientNode patient={patient} y={L.patientY} />
         <SummaryNode patient={patient} doc={profile} y={L.summaryY} scanning={scanId === 'summary'} onOpen={onOpenProfile} />
